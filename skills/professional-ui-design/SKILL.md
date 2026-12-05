@@ -1,15 +1,19 @@
 ---
 name: professional-ui-design
-description: Design or review application interfaces for clear workflows, stable layout, and useful information density. Use when deciding where actions and information belong, arranging navigation rails and work areas, designing menus and contextual controls, or resolving jumps, wasted space, and repeated labels.
+description: Design and review application interfaces around the work people do. Use for information architecture, workflow and control design, data presentation, responsive interaction, and usability problems across an application's full task journey.
 ---
 
 # Professional UI design
 
-Start with what people come to do. Walk the real task from entry through completion and note where they look, what they have selected, what changes, and how they know it worked. Use the product's vocabulary and established controls. Resolve the workflow and the homes for its actions before adjusting the visual treatment.
+Start with the audience, the work they came to do, and what success looks like. Walk through real tasks with representative content, including returning to work in progress. When reviewing an interface broadly, use reported friction to find the underlying problem and look for other failures along the journey. Inspect how people enter, find, decide, act, interpret the result, and recover. For a focused request, keep the work at the requested layer. A styling pass can improve hierarchy and legibility within an existing workflow. A workflow redesign must change how the task works.
+
+Use references from the product's field to understand how users expect to work. Borrow the arrangement or interaction that solves the problem and adapt it to the audience, medium, and established design system. Give public, operator, and administrative tasks suitable entry points and scopes when they serve different people. On mobile, identify the jobs people actually do there and prioritize those in navigation and layout. Keep occasional essential actions reachable.
 
 ## Give each thing a clear home
 
 Assign each region a responsibility. Place related information, actions, and options together even when they are implemented by different systems. Ask where a person would look for a command before seeing the interface. If their likeliest answers span a toolbar, a footer, and a generic menu, choose one primary home.
+
+Organize collections and views by meaning in the work. Use the terms users know and preserve relevant relationships in the presentation. A thread should show what a reply answers. A relationship should show the related items and the direction when it matters. A filter should show which constraint is active, which set it applies to, and how to clear it. If a large collection has useful categories, offer grouped browsing or search. Keep active items accessible without making the entire catalog occupy the work area.
 
 | Surface | What belongs there |
 | --- | --- |
@@ -29,6 +33,7 @@ Give a command one primary home. A row action, context menu, or shortcut can off
 - Opening an inspector, dialog, menu, or notification should leave unrelated toolbars, footers, rails, and gutters in place. Give the surface a defined dock slot, place it above or below existing chrome, or overlay it within the affected region. Check which container actually owns sizing and scrolling.
 - Keep related controls in the same region and at the same anchor as their contents change. Selection, mode, loading, and error states should keep the action people are using in reach. Put transient badges and messages in an existing status slot or overlay so they do not reflow the content.
 - Preserve the user's place when they select, edit, filter, or switch between related views. Keep the shell mounted through data updates. Preserve focus, expansion, and scroll where the same content remains. If selection changes the target of a command, update the target without moving the viewport. An explicit navigation or jump command may move to its named destination.
+- Apply changes where the user is working. Selecting a control or changing a display filter should not reload unrelated content. When loading or processing takes time, keep useful content in place and show what is pending. For large results, show the useful parts as they become available and fetch optional detail when requested. Keep the display responsive during a drag or repeated adjustment.
 - Keep popups anchored to the invoking control or target. Fit them within the usable viewport and above adjacent panels. With too little room for a side-opening submenu, show its contents in the same footprint with a Back affordance. On dismissal, return the user to the invoking control or work area.
 
 ## Make good use of vertical space
@@ -41,9 +46,21 @@ Give a command one primary home. A row action, context menu, or shortcut can off
 ## Preserve the user's workflow
 
 - Organize choices by the decisions users make. Present coupled settings as one meaningful choice when they serve the same intent. Keep related parameters together and reveal advanced options at the decision they affect. Group by the work even if data comes from several record types or backend services.
-- Guide the user through dependent decisions. Keep exploratory work and review in place so the user can inspect, revise, and compare without switching screens. When a person selects a visible object as the first step, let them complete the action on the work surface where possible. Search can be an alternate way to find a target.
+- Guide the user through dependent decisions in the order they need to make them. Keep the path through intermediate steps clear and let users revisit earlier choices with their work intact. Keep exploratory work and review in place so the user can inspect, revise, and compare without switching screens. When a person selects a visible object as the first step, let them complete the action on the work surface where possible. Search can be an alternate way to find a target.
 - Keep a temporary selection easy to replace or clear. Turn it into a named or saved object only through a distinct action. Make the scope of operations visible at the point of use and give similar operations the same way to choose scope.
-- Label commands for the effect, destination, or output that users will get. After an action, report what changed, what failed, or what remains to do. When an operation can be repeated, distinguish the result and its next action from the initial submission state.
+- Derive useful starting values from the work when you have the evidence to do it. Let users see the effective choice and change it. Show a preview or comparison when it helps them judge a choice before committing. For an in-place, reversible edit, updating the work directly can keep the effect clearer. Preserve an explicit Apply step where review or confirmation has real value.
+
+## Choose controls that fit the decision
+
+- Choose by the value and the way it is edited. Show a small set of important, mutually exclusive choices directly. Use a picker when the set would crowd the surface, with search for large sets. Use a range control for continuous adjustment and precise entry or steppers when the exact value matters. Give numeric controls meaningful units, limits, and increments. Where equal physical movements should produce unequal changes, choose a response curve that fits the parameter. Offer a consistent fine adjustment or reset when it helps repeated work.
+- Make basic editing reliable. Let a person clear a field, replace the first character, type a negative sign or decimal, and paste before requiring a complete value. Keep incomplete drafts out of the saved value. Validate on the appropriate commit boundary, keep rejected input available for correction, and explain the allowed value beside the field. Keep one deliberate edit as one undoable change where Undo is supported, even if the value previews continuously.
+- Show the scope and effective value. Distinguish an inherited default from an item override and offer a way to return to inheritance. In multi-selection, show mixed values as mixed and make applying a common value explicit. In shared editing, refresh untouched fields when the value changes and preserve an active draft. Leaving an untouched field must never save its old value.
+
+## Make results, recovery, and help usable
+
+- Label commands for the effect, destination, or output users will get. Show when the work already has a result and distinguish running, completed, partial, and failed work where those states change what users can do. A result should say what happened and make the likely next action available. Put rerun or retry where it makes sense for the state. Keep the effect of brief events visible long enough to understand, or make it inspectable in relevant history.
+- Give people a path back from a gate, interrupted task, or empty view. Preserve the input or context they need to resume or correct the problem. Distinguish an empty collection from no matches under the current filters and offer the applicable action. Expose real navigation and recovery in the interface.
+- Make core actions discoverable at their home. Use contextual explanations for unfamiliar effects and a searchable reference for deeper help when the product's complexity warrants it. A first-run orientation should work with the user's current content, including an empty workspace. Let users try the interaction being explained. Provide sample content separately when a hands-on exercise depends on it.
 
 ## Design menus for the target and the task
 
@@ -53,12 +70,13 @@ Give a command one primary home. A row action, context menu, or shortcut can off
 - Give an open menu keyboard ownership. Closing it should leave the work and selection intact. Match hit regions to visible controls. Where a pointer gesture can invoke a menu, drag, or pan, make those outcomes exclusive. A completed or cancelled drag should not open a click menu on release. Keep important actions reachable by keyboard and through a visible control on touch.
 - For a gesture menu, put shared commands in consistent positions and let target-specific items vary. Keep common sequences shallow. End the gesture when the chosen command is complete.
 
-## Use icons, labels, and detail at the right level
+## Make the work legible at a glance and on inspection
 
 - Use a familiar icon alone when its meaning and target are clear. Give it an accessible name and a discoverable tooltip. Use visible words when people need to learn the action, distinguish similar commands, or understand a consequential result. Pair an icon with text when the icon adds information, such as state or severity. Remove redundant captions and repeated status labels in the same view.
 - Put information people must scan or act on where it is visible. Use position, recognizable glyphs, and semantic color for compact state, with a text equivalent. Use a shared tooltip for brief supporting detail such as a precise value, shortcut, or action explanation. Use a popover for a choice and a panel or dialog for detail that needs sustained reading or interaction. Keep essential information available without hover.
+- Choose a representation that helps the task. Show spatial state where it occurs and use consistent units and scales for values people compare. In a busy display, identify what each visual layer communicates and which decision it supports. Give primary content the strongest visual hierarchy and use consistent encodings for related data. Retain needed detail through selection, inspection, or a relevant legend.
 - Put a badge or marker in the item's own chrome. Keep it from changing the layout of the content it describes. Give editable state an identifiable control near the current value. Remove decorative controls and status messages that imply a choice or action the product does not offer.
 
 ## Review the result in use
 
-Check placement, movement, and density with real content and the relevant panels open. Select different items, run a command, open and dismiss a menu, and trigger feedback while scrolled into the work. Verify the actual target, action result, layout stability, focus, and scroll position. At a narrow width, exercise the submenu or panel with pointer or touch input as well as checking its bounds. Ask whether someone who knows where one operation lives can predict where its neighboring operations will be.
+Reproduce reported friction through the normal task and check the outcome after the change. For a broader review, exercise other important tasks and states as well. Use real content and actual pointer, keyboard, or touch input. Check a populated desktop view, a narrow layout, and resizing with the relevant panels open when supported. Exercise typing and replacement, selection and scope, results and recovery, navigation away and back, and Undo or peer updates where relevant. Verify what changed and what stayed in place. Use screenshots for visual hierarchy and density, and interactions for behavior.
