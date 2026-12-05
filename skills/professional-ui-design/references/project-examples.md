@@ -1,93 +1,32 @@
-# Project examples and source turns
+# Worked examples
 
-Use these cases to recognize when a pattern fits. The source commands open user turns or linked plans in Sulion Retrieve.
+## Density in a monitoring dashboard and a reading interface
 
-## Sulion, PDFree, and Tastebase — three density choices
+- **Session monitor.** To scan ten repositories with three terminals each on one screen, put live, idle, and attention states in compact rows. Show the latest output in a short hover preview and make the full output available in the terminal. Use consistent action labels in the overview and sidebar. **Go to terminal** closes the overview and focuses the target pane. Rank live sessions above rarely used commands in the palette.
+- **Book catalog.** Keep body text comfortable for reading. Use symbols, color, and hover detail for compact metadata. Expose recognizable filter and sort controls across browse views and make active filters easy to see and clear.
 
-- **Sulion Overview.** The user wanted to scan ten repositories with three terminals each on one screen. Keep status visible in compact rows and show the latest assistant output on hover. Common repo and terminal actions work from both the sidebar and Overview. **Go to terminal** closes the Overview and focuses the target pane. The palette had become harder to use than the rail when low-value commands crowded out live sessions.
-- **PDFree.** Common PDF tools in expected places, a clean document view, and legible icons with custom tooltips. Borrow Sulion's semantic cues and disclosure without adopting its palette or maximum-density layout. Preserve a toolbar's size when Comments opens. Opening a comment composer stays inside Comments. A permanent browser-only editing model needs no **Editing locally** dropdown implying a second mode.
-- **Tastebase.** Borrow the use of symbols, semantic colors and hover detail while keeping web reading sizes. Use domain tags and filters to help users find books. Keep filter and sort controls recognizable across browse surfaces and make active constraints easy to see and clear.
+## PDF editor with a job for each region
 
-```sh
-sulion-retrieve turn b65c0716-9a73-4760-a146-57361444d369 434
-sulion-retrieve turn b65c0716-9a73-4760-a146-57361444d369 9236788
-sulion-retrieve turn b65c0716-9a73-4760-a146-57361444d369 8658610
-sulion-retrieve turn 01a119ff-42ff-7540-a89f-bd3bdc4316fe 1292809
-sulion-retrieve turn 01a119ff-42ff-7540-a89f-bd3bdc4316fe 34336099
-sulion-retrieve turn 01a119ff-42ff-7540-a89f-bd3bdc4316fe 35492998
-sulion-retrieve turn 080b99d8-1558-410f-8d00-7e7429913055 784
-```
+Use the header for opening and exporting files, the toolbar for on-page tools, the navigator for view and location, Pages for page operations, Properties for the selection, and the footer for status. Use the same All / Current / Selected / Range control wherever an operation applies to a subset of pages. Choose the export format before showing its settings. Dropping a file on the workspace opens it. Dropping on a clearly marked page target can insert it. Give OCR and scan tools a visible entry point and show what the operation found or changed. Open the comment composer inside Comments and keep the toolbar geometry stable when the panel opens. Omit a mode selector when the editor always runs locally.
 
-## PDFree — one job for each region
+## Diagram editor with drawing, markup, and properties
 
-The information architecture review asked whether buttons are in expected places, each region answers a distinct question, and related features are together. In the resulting plan, the header owns opening and exporting files, the toolbar owns on-page tools, the navigator owns view and location, Pages owns the page set, Properties owns the selection, and the footer carries status. Use one All / Current / Selected / Range control for page-scoped operations. Choose the export format before its settings. Dragging a file into the workspace opens it. Inserting into the current document has an explicit target. OCR and scan tools need a visible entry point and a result that shows what changed.
+Use the left palette for creation tools and the right dock for Properties, Layers, Slides, and document navigation. Temporary markup can use a compact canvas bar that keeps stencils visible. Permanent drawing can have a dedicated brush and layer workflow. Put short geometry fields on one row where they fit and support both typed values and visible steppers. Keep the object's long text from displacing these controls. Use a row that fits compact desktop controls and recheck touch targets at narrow widths. Check other panels and dialogs when a shared style causes checkboxes or icon buttons to occupy full centered rows.
 
-```sh
-sulion-retrieve turn d3551950-60f5-4ffb-90fa-fee82c5effa9 517
-sulion-retrieve plan 5bfb0637-9ea7-4dd5-a1a4-9239738b47a9
-sulion-retrieve turn 8a745a08-bd4d-4c95-93c0-07648b1d8bb0 517
-```
+## Canvas context menu and pointer gestures
 
-## Arconis — dock responsibilities and compact controls
+Keep common object commands at the top of the context menu. Group occasional copy and arrange variants under shallow submenus. An inspector's More button opens property actions at its own anchor. If right-click opens a linear menu and right-drag opens a wheel, resolve the gesture before opening the linear menu. Where the wheel offers Mode and More, keep their directions fixed as the target changes. Complete a mode switch within one gesture. If right-drag pans by default, make an optional wheel binding explicit. In an app with a help area, show one explanatory sentence there on hover or focus. Let an orientation tour explain tools on an empty canvas and allow users to perform the action it highlights.
 
-The creation palette belongs on the left. Layers, Slides and document navigation can live with Properties on the right. Temporary Markup serves the diagrammer, so it has a compact canvas bar that leaves the stencils visible. Draw serves the person who works with brushes and layers, so it has its own panel. Keep meaningful tabs for Layers, Slides and Navigate. For the selection inspector, combine sparse groups, hide unrelated controls, avoid repeating canvas text, and keep long text from displacing geometry controls. Provide visible steppers and typed entry. The compact desktop inspector used 26 px control rows as a local design choice. The follow-up sweep checked other dialogs and panels for centered full-width checkboxes and icon buttons.
+## Map selection and generation
 
-```sh
-sulion-retrieve plan 84f641ad-ca76-414a-9cc1-679dff581bf6
-sulion-retrieve turn 01a1d8b4-26e7-7832-9f76-40c6a322e40f 96613
-sulion-retrieve turn ffd777b3-203c-4ac5-aa93-1cd0315133b2 17253302
-sulion-retrieve turn ffd777b3-203c-4ac5-aa93-1cd0315133b2 1736401
-```
+Keep feature selection, lasso, and polygon tools in a toolbar. Once a selection exists, make **Refine selection** available for that temporary target. Users can clear it or draw a new one immediately. Keep the parent map and region list discoverable, and open regeneration in the appropriate dialog. A generation wizard can ask for a jagged coast at high sea level or a low sandy coast, then compose the underlying parameters. Put advanced adjustments near the feature decision. Size the layer browser against a realistic layer count so padding leaves room for both the list and the map.
 
-## Arconis — menu, gesture, and help decisions
+## Navigation by scope in a story or editorial workspace
 
-A long right-click menu earned shallow submenus for related groups. The top bar needed one account entry and explicit canvas lifecycle labels. The inspector's More button opening the canvas context menu was an ownership error. The radial menu needed Mode reachable even on an object, stable compass positions for Mode and More, and a mode change without a second ring. A quick click, radial gesture, and browser menu cannot all fire for one interaction. Arconis later chose right-drag to pan by default with an optional wheel. Its Ableton-style help zone owns explanatory copy. Floating tooltips can still carry brief labels and metadata. The basic tour works with or without room content and allows the interaction it presents.
+In a story app, show a directory of stories and characters outside a story. Inside one, use the same rail for its scenes and nearby entities, with a clear way back. In a proposal editor, group sections by purpose, such as **Solution → Realization → Mechanisms**, and place review filters inside review. Keep the passage in view when inspecting a source or adding a comment. Selecting text updates the comment target. An explicit section jump moves to its start.
 
-```sh
-sulion-retrieve turn 01a1d0c0-ed0c-7f92-acd7-52498240ff71 10351234
-sulion-retrieve plan c5afb65f-7188-443b-9227-d75392c2390f
-sulion-retrieve turn 3d9f5f39-be94-47d3-9944-4e8f515d483c 3290925
-sulion-retrieve turn 01a1d0c0-ed0c-7f92-acd7-52498240ff71 557827
-sulion-retrieve plan d3d34956-edbb-4b38-ae2e-86f77dd2bc50
-sulion-retrieve turn 9f6e8e91-1b19-4b7b-a28d-0247a134dc2b 13061132
-```
+## Use the primary surface to show meaningful state
 
-## Vellum & Vector — a cartographer's workspace
-
-Keep feature click, lasso and polygon tools in a toolbar. A temporary selection exposes its properties and **Refine selection**. Keep the parent-map link and complete region list discoverable, and open regeneration in the intended dialog. In the generation wizard, ask for geographic intent, such as coastline character and sea level, in the vocabulary of cartography. Curate the choices and compose the existing settings behind them. A different sequence through thousands of parameters still misses the requested product. Put parameters beside their corresponding feature decision. Large margins that allow only a handful of layer rows on a large display make a professional map editor harder to use.
-
-```sh
-sulion-retrieve turn 01a1e7fe-9d16-7c01-9049-ebbdaf6b12da 225992
-sulion-retrieve turn 01a1e7fe-9d16-7c01-9049-ebbdaf6b12da 1119826
-sulion-retrieve turn 01a15819-9140-7953-9209-7c5f676097dc 28989401
-sulion-retrieve turn 01a15819-9140-7953-9209-7c5f676097dc 6968888
-sulion-retrieve turn 01a15519-a820-7443-aca0-630813a176d4 15425189
-```
-
-## The Glass Frontier and Bidcraft — navigation by scope and intent
-
-The Glass Frontier uses the left rail for directories outside a chronicle and for that chronicle's beats and nearby entities inside it. Showing both inventories would spend the work surface on the wrong scope. Bidcraft groups objects by editorial meaning, such as **Solution → Realization → Mechanisms**, and keeps review filters in review. It lets a reviewer inspect sources and add comments with the relevant passage in view. Clicking to select keeps the scroll position. Highlighting text updates the review target. An explicit navigation jump moves to the start of the target section.
-
-```sh
-sulion-retrieve turn 01a02d82-ec70-7fb3-af79-00241ea7e801 22046247
-sulion-retrieve turn 399e52df-0f60-48c3-b98f-b83d3e629993 517
-sulion-retrieve turn 019fede7-a714-74f0-a412-9fed8e1e28f5 82304
-sulion-retrieve turn 019fede7-a714-74f0-a412-9fed8e1e28f5 23913341
-sulion-retrieve turn 019fede7-a714-74f0-a412-9fed8e1e28f5 24544168
-```
-
-## Lindelion, Bookmarker, and Catalyst Castellum — design for the main surface
-
-- **Lindelion.** An audio host follows the signal path from input through the plug-in chain to output. An occasional plug-in browser and folder configuration should not occupy most of the work area. Group plug-ins by vendor and place folder configuration in settings. Choose controls that match the parameter, such as a knob with a meaningful range and center, appropriate response curve, double-click reset and Shift for fine adjustment. Derive fixed window dimensions and alignment from the control and gutter geometry.
-- **Bookmarker.** Make the saved-items table the main surface. Offer direct row Copy and open details for editing. Use compact, interactive status glyphs, tag chips, and a custom popover instead of full-width status forms. Keep quick capture small and secondary to the saved-items list.
-- **Catalyst Castellum.** Put gas, liquid and damage cues on the map where they affect play. Use hover and dialogs for secondary information. A dense debug panel full of repeated telemetry obscures the primary game surface.
-
-```sh
-sulion-retrieve turn 019e5bb7-5847-7ea2-9302-fd6d193cde79 17467676
-sulion-retrieve turn a2f43804-c71e-4566-9272-592cdde73560 1408031
-sulion-retrieve turn 019e877d-c5e1-7793-8945-aaccfd5e6b8f 1944094
-sulion-retrieve turn 019e877d-c5e1-7793-8945-aaccfd5e6b8f 2333412
-sulion-retrieve turn 019ec8b3-a9c5-7563-9045-5e7c7c2bad06 29919626
-sulion-retrieve turn 019ec8b3-a9c5-7563-9045-5e7c7c2bad06 19738321
-sulion-retrieve turn 019f5a5f-2595-7390-b0e2-ddff8f08c8aa 943082
-```
+- **Audio host.** Lay out the signal path in order from input through the plug-in chain to output. Group available plug-ins by vendor in the picker and keep scan folders in settings. Use a meaningful range and response curve for each knob, double-click to reset, and Shift for fine adjustment. Derive fixed window dimensions from the controls, spacing, and scroll gutter.
+- **Bookmark manager.** Make the saved-items table the main surface. Offer a row Copy action and open details for editing. Use compact interactive status glyphs, tag chips, and a popover for status changes. Give quick capture a small text field and save action.
+- **Game map.** Put gas, liquid level, and damage indicators where they affect play. Use hover and dialogs for secondary information the player needs to inspect occasionally.

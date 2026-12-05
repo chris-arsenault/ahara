@@ -48,4 +48,4 @@ Use the user's task, the product's established design system, and familiar conve
 
 Use the affected product's normal entry points, a realistically populated desktop layout, and a narrow layout where supported. Exercise the primary job, selection and empty states, result and recovery states, and any affected keyboard or pointer alternatives. For contextual actions, check the target, pointer release, overlay ordering, the viewport edge, dismissal, and return to work. A screenshot checks placement and density. A real interaction checks whether the user can finish the job.
 
-Read [project examples and source turns](references/project-examples.md) when a similar editor, dashboard, inspector, or workflow would help resolve a design choice. The exact dimensions and bindings in those cases belong to their products.
+Read [worked examples](references/project-examples.md) when a similar editor, dashboard, inspector, or workflow would help resolve a design choice. Adapt dimensions and bindings to the product's controls and input modes.
