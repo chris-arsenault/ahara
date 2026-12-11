@@ -37,7 +37,7 @@ Read the standards that apply to your project's tech stack **before** following 
 1. **Use the shared ALB** for all HTTP/HTTPS backends. Do NOT create API Gateways or per-project load balancers.
 2. **Use the shared VPC** (10.42.0.0/16). Do NOT create per-project VPCs.
 3. **Use the shared RDS** (PostgreSQL 16) with a per-project database. Do NOT create per-project RDS instances.
-4. **Use the shared Cognito pool** for authentication. Do NOT create per-project user pools. (Exceptions: `the-glass-frontier` has its own pool; products with open sign-up sign people in through the shared Auth0 tenant, Step 6b.)
+4. **Use the shared Cognito pool** for authentication. Do NOT create per-project user pools. (Exception: `the-glass-frontier` has its own pool. Products with open sign-up use the shared pool too, Step 6b.)
 5. **Use tag-based lookups and SSM parameters** for cross-project config. Prefer the `platform-context` module. Do NOT use `terraform_remote_state`.
 6. **Use the shared state bucket** (`tfstate-559098897826`). Do NOT create per-project state buckets.
 7. **Do NOT create NAT Gateways.** The platform uses fck-nat.
@@ -467,7 +467,7 @@ Existing allocations:
 | 320–321 | ahara-business | ahara-business |
 | 370–371 | ahara-access | ahara-access |
 | 380–381 | bookmarker | bookmarker |
-| 409–411 | relay.arconis.ahara.io | arconis |
+| 397–399, 408–411 | relay.arconis.ahara.io | arconis |
 
 Do not reuse a priority. Search every sibling project's Terraform immediately
 before assigning a new one; listener priorities are shared across repositories.
@@ -709,6 +709,20 @@ person. Tastebase is the reference (`tastebase/infrastructure/terraform`).
 4. In the server, read the user from the token (`sub`, `username`) without
    checking `client_id`; the ALB has checked the token.
 
+A host that also serves WebSockets or other traffic you do not want behind
+CloudFront can skip the edge and keep the challenge in the server instead.
+Arconis is the reference (`arconis/infrastructure/terraform/relay.tf`): a rule
+matching the MCP path **and** an `Authorization` header (`http_header`, value
+`*`) runs jwt-validation with the claims above; a lower-priority rule forwards
+the same path without a token, and the server answers it with the 401 and
+`WWW-Authenticate` challenge. Every request carrying a token therefore passes
+jwt-validation before the server sees it. This path supports chat agents and
+signed-in users, not API keys, which the edge exchanges.
+
+A browser or app client of the same product sends the same `resource` on the
+authorization and token requests, so its tokens pass the same rule. Products
+that need the owner's subject read `/ahara/cognito/owner-subject`.
+
 ### Module outputs
 
 | Output | Description |
@@ -735,86 +749,20 @@ validation, and Alloy/OTel-SDK producer wiring) before rolling your own.
 
 ---
 
-## Step 6b: Auth0 (open sign-up and MCP connectors)
+## Step 6b: Open sign-up
 
-Skip this step unless your product needs open sign-up. MCP endpoints for
-claude.ai and ChatGPT use the shared Cognito pool (Step 6, MCP servers for chat
-agents).
+Products open to the public use the shared Cognito pool like every other
+product. Register the app in `ahara-auth/infrastructure/terraform/apps.tf`
+with `policy = "open"` (or `"self-serve"`) and its `resource`; anyone may then
+create an Ahara account on the pool's managed login pages and use it. Arconis
+(site, CLI and MCP) and Rolling Local (site, iOS and Android) are the
+references. A new Cognito client signs in after `ahara-infra`'s next apply,
+which adds its `/ahara/auth-trigger/clients/<app-key>` parameter to the
+trigger's client map and gives it managed login branding.
 
-**One tenant, owned by `ahara-infra`.** `services/auth0.tf` owns the tenant
-settings, Ahara branding and the sign-in domain `auth.ahara.io`. People see
-"Ahara" with your application's name. The tenant and its Terraform credential
-were created by hand once; nothing else in the tenant is changed by hand.
-
-**One shared Ahara account connection.** `ahara-infra/services/auth0-accounts.tf`
-owns the database and verified-email rule. It adopts the original Arconis database
-without moving users: the internal connection name remains `arconis`, and its
-display name is Ahara. Products use this existing store directly; no data migration,
-backwards-compatibility mapper or facade is part of the shared-account model.
-Use `/ahara/auth0/connection-id` and `/ahara/auth0/connection-name` for new consumers.
-
-**Each product owns its applications and APIs**, in its own Terraform. Enable
-each first-party application with the additive association resource; never manage
-the whole connection's client list from a product:
-
-```hcl
-data "aws_ssm_parameter" "auth0_connection_id" { name = "/ahara/auth0/connection-id" }
-data "aws_ssm_parameter" "auth0_connection_name" { name = "/ahara/auth0/connection-name" }
-
-resource "auth0_connection_client" "web" {
-  connection_id = nonsensitive(data.aws_ssm_parameter.auth0_connection_id.value)
-  client_id     = auth0_client.web.client_id
-}
-```
-
-Pass the connection name explicitly in the browser's `/authorize` request, along
-with the product API's audience. The same Ahara credentials can sign in to other
-participating applications; API grants, application data, subscriptions and room
-access remain product-specific. A password reset affects all apps using that account.
-Product data deletion must never delete the shared Auth0 identity. The unrelated
-`Username-Password-Authentication` database is not the shared account store.
-
-For the initial ownership transfer, deploy Arconis's native `removed`/`import`
-declarations first, then ahara-infra's imports. The source stack detaches the
-connection and verification Action without destroying them; the platform adopts
-the same objects and publishes the SSM contract. Do not recreate the connection,
-move users, or merge accounts by email as part of this transfer.
-
-Configure the provider from the shared credential. Deployers can already read
-these parameters:
-
-```hcl
-terraform {
-  required_providers {
-    auth0 = { source = "auth0/auth0", version = "1.59.0" }
-  }
-}
-
-data "aws_ssm_parameter" "auth0_domain" { name = "/ahara/auth0/domain" }
-data "aws_ssm_parameter" "auth0_client_id" { name = "/ahara/auth0/client-id" }
-data "aws_ssm_parameter" "auth0_client_secret" { name = "/ahara/auth0/client-secret" }
-
-provider "auth0" {
-  domain        = nonsensitive(data.aws_ssm_parameter.auth0_domain.value)
-  client_id     = nonsensitive(data.aws_ssm_parameter.auth0_client_id.value)
-  client_secret = data.aws_ssm_parameter.auth0_client_secret.value
-}
-```
-
-Validate tokens against the issuer in `/ahara/auth0/issuer`
-(`https://auth.ahara.io/`).
-
-**Dynamic client registration is on for the whole tenant.** Registered clients
-are third-party: they can sign in only through domain-level connections, see a
-consent screen, and reach only APIs that grant third-party clients default
-access (`auth0_client_grant` with `default_for = "third_party_clients"`).
-The shared account connection is domain-level (`is_domain_connection = true`).
-Give an API that default grant only when its MCP endpoint needs it. Other
-connections stay off the domain level, and APIs without MCP access grant
-third-party clients nothing.
-
-Never change tenant settings, the custom domain or branding from a product
-repository; those belong to `ahara-infra`.
+Ahara's Auth0 tenant no longer serves any product. Products that left it keep
+`removed { lifecycle { destroy = false } }` blocks for their former Auth0
+resources until the tenant is deleted.
 
 ---
 
