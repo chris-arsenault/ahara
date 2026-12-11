@@ -37,7 +37,7 @@ Read the standards that apply to your project's tech stack **before** following 
 1. **Use the shared ALB** for all HTTP/HTTPS backends. Do NOT create API Gateways or per-project load balancers.
 2. **Use the shared VPC** (10.42.0.0/16). Do NOT create per-project VPCs.
 3. **Use the shared RDS** (PostgreSQL 16) with a per-project database. Do NOT create per-project RDS instances.
-4. **Use the shared Cognito pool** for authentication. Do NOT create per-project user pools. (Exceptions: `the-glass-frontier` has its own pool; products with open sign-up or MCP connectors sign people in through the shared Auth0 tenant, Step 6b.)
+4. **Use the shared Cognito pool** for authentication. Do NOT create per-project user pools. (Exceptions: `the-glass-frontier` has its own pool; products with open sign-up sign people in through the shared Auth0 tenant, Step 6b.)
 5. **Use tag-based lookups and SSM parameters** for cross-project config. Prefer the `platform-context` module. Do NOT use `terraform_remote_state`.
 6. **Use the shared state bucket** (`tfstate-559098897826`). Do NOT create per-project state buckets.
 7. **Do NOT create NAT Gateways.** The platform uses fck-nat.
@@ -655,27 +655,66 @@ Every **other** custom login UI (using `amazon-cognito-identity-js`, Amplify, or
 
 Apps that use Cognito Hosted UI/OAuth can let Cognito render the OTP screens. Apps with custom login screens must implement the `SOFTWARE_TOKEN_MFA` challenge before they are considered production-ready; only `ahara-business` implements `MFA_SETUP`.
 
-### Server/OAuth client (e.g. MCP connector)
+### MCP servers for chat agents (claude.ai, ChatGPT)
 
-For confidential clients that need an authorization code grant:
+An MCP server needs no Cognito client. Chat agents sign in through the shared
+pool with a client ID metadata document (CIMD): the agent's client ID is its
+own metadata URL, which a shared policy in `ahara-auth` allows. The person
+enters only the MCP URL in the agent and signs in with their Ahara account.
+There is no client ID, secret or callback URL to manage per product or per
+person. Tastebase is the reference (`tastebase/infrastructure/terraform`).
 
-```hcl
-module "cognito_mcp" {
-  source        = "git::https://github.com/chris-arsenault/ahara-tf-patterns.git//modules/cognito-app"
-  name          = "<prefix>-mcp"
-  callback_urls = ["https://claude.ai/api/mcp/auth_callback"]
-  logout_urls   = ["https://claude.ai/api/mcp/auth_logout"]
-}
-```
+1. Register the app in `ahara-auth/infrastructure/terraform/apps.tf` with its
+   access policy and `resource = "https://<api-hostname>"`. This creates the
+   pool resource server that puts that URL in the token's `aud`.
+2. On the MCP route, have the ALB check the token for this product:
 
-This creates a confidential client (with secret) and enables OAuth code flow with `openid`, `profile`, `email` scopes.
+   ```hcl
+   {
+     priority      = <n>
+     paths         = ["/mcp"]
+     authenticated = true
+     jwt_claims = [
+       { name = "aud", values = ["https://<api-hostname>"] },
+       { name = "ahara_apps", format = "string-array", values = ["<app-key>"] },
+       { name = "token_use", values = ["access"] },
+     ]
+   }
+   ```
+
+3. Serve the protected resource metadata and put the
+   [`edge`](https://github.com/chris-arsenault/ahara-tf-patterns/tree/main/modules/edge)
+   module in front of the API, which adds the `WWW-Authenticate` challenge to
+   the ALB's 401s. Include `"edge"` in `module_bundles` (Step 1).
+
+   ```hcl
+   # in module "api" (alb-api)
+   dns_record         = false
+   protected_resource = { priority = <n> }
+
+   module "edge" {
+     source          = "git::https://github.com/chris-arsenault/ahara-tf-patterns.git//modules/edge"
+     hostname        = local.api_hostname
+     certificate_arn = module.api.certificate_arn
+     alb             = module.ctx.alb
+   }
+
+   # Existing API: move its A record into the edge so it is updated in place.
+   moved {
+     from = module.api.aws_route53_record.this[0]
+     to   = module.edge.aws_route53_record.this["A"]
+   }
+   ```
+
+4. In the server, read the user from the token (`sub`, `username`) without
+   checking `client_id`; the ALB has checked the token.
 
 ### Module outputs
 
 | Output | Description |
 |--------|-------------|
 | `client_id` | Cognito user pool client ID |
-| `client_secret` | Client secret (sensitive, only set for server clients) |
+| `client_secret` | Client secret (sensitive, only set for confidential clients) |
 
 Pass the client ID and pool ID to your frontend as runtime config (see Step 7). The frontend uses `amazon-cognito-identity-js` with an in-app login form and sends `Authorization: Bearer <access_token>` on every API request.
 
@@ -698,9 +737,9 @@ validation, and Alloy/OTel-SDK producer wiring) before rolling your own.
 
 ## Step 6b: Auth0 (open sign-up and MCP connectors)
 
-Skip this step unless your product needs open sign-up or an MCP endpoint that
-claude.ai and ChatGPT connect to on the web. Cognito has no dynamic client
-registration, which those connectors need; Auth0 provides it.
+Skip this step unless your product needs open sign-up. MCP endpoints for
+claude.ai and ChatGPT use the shared Cognito pool (Step 6, MCP servers for chat
+agents).
 
 **One tenant, owned by `ahara-infra`.** `services/auth0.tf` owns the tenant
 settings, Ahara branding and the sign-in domain `auth.ahara.io`. People see
