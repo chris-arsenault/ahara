@@ -31,6 +31,11 @@ This workflow uses Sulion plans and retrieval. The maintained source is
 Read [sequence.md](references/sequence.md) for the shared Sulion lifecycle and recovery rules,
 and [plan-grammar.md](references/plan-grammar.md) for the durable plan format.
 
+Use the displayed phase or entry number for a single edit. When edits must land together,
+pass the same commands to `sulion plan patch`, or put one per line on stdin with
+`sulion plan patch -`. In MCP, give `patch_plan` the plan title and an `edits` list
+of those command strings.
+
 1. Recover relevant prior decisions and existing plan state before starting another plan.
    Read applicable repository instructions, then the sources needed for the requested work.
    Identify affected producers, consumers, reusable components, and material gaps.
@@ -51,11 +56,13 @@ and [plan-grammar.md](references/plan-grammar.md) for the durable plan format.
    domain operations establish shared interfaces before generalizing supporting machinery.
    Include enough scope and interface detail to assess the design, but defer step-level
    expansion.
-   Put the plan and subsequent expansions in one existing working document, or create
-   `<FEATURE>-PLAN.md` at the repository's conventional location.
+   When the CLI exposes `plan entry`, put the durable contract in the authored plan.
+   Retain any existing working document that governs the feature as a cited source. On
+   older installations, use one working document for the plan and its expansions.
 5. Publish or reconcile the matching Sulion plan with future implementation phases pending.
-   Record its IDs in the document and the document path in the Sulion summary. Hand the
-   selected milestone to plan-phase.
+   Before handoff, run `sulion plan review` where available and apply authorized
+   findings to the current plan. Hand the plan title and numbered milestone to plan-phase.
+   For a document-backed plan, include its path in the Sulion summary.
 
 Document durable architectural decisions in existing records or ADRs when warranted by their
 consequences and repository conventions. Alternatives can remain in the working proposal
@@ -66,7 +73,7 @@ unrelated documentation edits or implementation.
 
 The plan is ready when the outcome, constraints, source evidence, milestone acceptance
 conditions, and decision ownership are clear enough for the next phase. Unresolved future
-decisions need not block independent work. Report the plan path, Sulion identity, next phase,
+decisions need not block independent work. Report the plan title, next numbered phase,
 and any question that actually blocks it.
 
 Stop after planning unless the user has already authorized execution. With that authorization,

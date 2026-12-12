@@ -54,6 +54,10 @@ Every architectural decision with real alternatives gets a single file under `do
 
 **Why:** Fowler and Nygard both describe ADRs as the canonical home for "why we chose X over Y, Z." Putting pros/cons in architecture docs makes the architecture doc historical instead of current-state. If you find yourself writing pros/cons in `docs/architecture.md`, extract them to an ADR and link.
 
+An ADR that is superseded, overtaken by events or replaced becomes a tombstone: its title and one line naming what replaced it and the commit to read the full text at. The file and its index row stay, so numbering and links hold.
+
+**Why:** A superseded ADR left in place under a "superseded" banner is still loaded and read, and an agent weighs its body as a current decision. This is the same context poisoning as historical narrative in a topic document. Git history keeps the full text for anyone who needs the reasoning.
+
 ## 7. Future state lives in a backlog
 
 `docs/backlog.md` lists planned-but-not-built work. Each item is a positive assertion of future-state behavior. Distinct from:

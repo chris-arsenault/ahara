@@ -18,6 +18,7 @@ This skill lives in two places: `~/.claude/skills/repo-docs/` for active use by 
 | Single file edit | [references/skeletons.md](references/skeletons.md) §<file> + [references/principles.md](references/principles.md) | Apply prohibitions below at point of change |
 | Audit a PR | [references/principles.md](references/principles.md) + [references/applying.md](references/applying.md) §1 | Quote violations by file:line |
 | Add an ADR | [references/skeletons.md](references/skeletons.md) §`docs/adr/NNNN-title.md` | Run `scripts/new-adr.sh <slug>` to scaffold, then write Context/Decision/Alternatives/Consequences |
+| Supersede or retire an ADR | [references/skeletons.md](references/skeletons.md) §ADR tombstone | Write the replacing ADR if there is one, reduce the old file to a tombstone, update the index row |
 
 ### 2. File map
 
@@ -28,7 +29,7 @@ This skill lives in two places: `~/.claude/skills/repo-docs/` for active use by 
 | `CLAUDE.md` | `@AGENTS.md` import + Claude-Code-specific overrides | ≤ ~80 lines |
 | `docs/README.md` | Table-of-contents into `docs/` | Index table only |
 | `docs/<topic>.md` | Current-state reference for one topic | As long as needed |
-| `docs/adr/NNNN-title.md` | One architectural decision with trade-offs | ≤ ~200 lines |
+| `docs/adr/NNNN-title.md` | One architectural decision with trade-offs; a tombstone once superseded | ≤ ~200 lines |
 | `docs/adr/README.md` | ADR index (TOC + status + date) | Index table only |
 | `docs/backlog.md` | Planned-but-not-built work | As long as needed |
 | `CHANGELOG.md` | Version-grain shipped-behavior log | Common-Changelog style |
@@ -72,7 +73,8 @@ When the task is "apply this to a repo," do not stop at additive scaffolds. The 
 
 **In `docs/adr/`:**
 - Do NOT create an ADR for a decision with no real alternatives. Use a short note in `docs/<topic>.md` instead.
-- Do NOT mutate accepted ADRs. Create a new one with `Status: Supersedes ADR-NNNN` and update the superseded entry's status.
+- Do NOT edit the decision in an accepted ADR. A changed decision gets a new ADR.
+- Do NOT leave the text of a superseded, overtaken or replaced ADR in place under a status banner. Tombstone it: reduce the file to its title and one line naming which of those happened, what replaced it, and the commit to read the full text at. Keep the file and its index row. Stale decisions that load into context read as current ones.
 
 **In `docs/backlog.md`:**
 - Do NOT phrase items as negations ("X is not supported"). Phrase as positive future-state behavior ("Add X").
@@ -114,6 +116,7 @@ When the task is "apply this to a repo," do not stop at additive scaffolds. The 
 | A closed plan's durable content | `docs/<topic>.md` / ADR / backlog | Move at the target's fidelity; then delete the plan file and its references |
 | Doc number disagrees with code | the doc | Delete the claim; do not equalize |
 | Generate a fresh ADR file | `scripts/new-adr.sh <slug>` | Picks next number, writes frontmatter, updates index |
+| ADR superseded, overtaken by events or replaced | the old ADR file | Tombstone: title plus one line (what replaced it, commit holding the full text) |
 
 ## Meta-repos
 

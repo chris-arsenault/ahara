@@ -1,11 +1,11 @@
 # Execute Phase
 
-Use this prompt with the working plan path and selected milestone. It uses the installed
+Use this prompt with the Sulion plan title and selected milestone. It uses the installed
 feature-start and plan-phase skills; no third skill is required.
 
 ---
 
-Execute milestone <M#> in <plan-path> within the user's authorized scope.
+Execute milestone <phase number and title> in <plan title> within the user's authorized scope.
 
 Read the plan's scope first: this prompt applies to a milestone of an existing substantial
 feature or architectural refactor plan. Ordinary investigation or repair tracking does not
@@ -33,7 +33,7 @@ per-step requirement. Documentation gets source review; changed code behavior ge
 behavioral checks; substantive prompt changes may need behavioral trials. Do not manufacture a
 failing baseline or turn prose edits into wording tests.
 
-Keep the plan document and Sulion statuses current as evidence becomes available. Capture
+Keep the authored plan and Sulion statuses current as evidence becomes available. Capture
 shared checks, failures, unverified claims, and the next action so another session can resume.
 For a multi-step prerequisite, follow the nested-branch procedure in the shared lifecycle.
 A branch tracks work; it does not authorize unrelated repairs or bypass a permission or

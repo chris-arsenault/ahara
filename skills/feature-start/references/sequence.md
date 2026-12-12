@@ -1,8 +1,9 @@
 # Sulion lifecycle and recovery
 
-Both skills and the executor use this procedure. Sulion tracks progress; the linked working
-plan document retains the detailed contract, expansions, decisions, and evidence. A status
-label is not evidence that the underlying work is complete.
+Both skills and the executor use this procedure. With revisioned authoring, Sulion carries
+the detailed contract, expansions, decisions and evidence as well as progress. On older
+installations, use the linked working plan document for the detail. Read the evidence behind
+completion and open the body of relevant sources.
 
 Apply this lifecycle after the skills' applicability checks. General requirements to use
 `sulion plan` do not invoke these skills: ordinary tasks can track phases, evidence, and
@@ -17,9 +18,9 @@ sulion plan current
 sulion plan tree
 ```
 
-If no plan is attached, use `sulion plan list --all`, then `sulion plan show <plan-id>` to
-inspect the relevant records before attaching with `sulion plan attach <plan-id>`. If a plan
-is attached, read its body and the linked document before deciding it is the right one. Do not
+If no plan is attached, use `sulion plan list --all`, then `sulion plan show "Plan title"` to
+inspect the relevant records before attaching with `sulion plan attach "Plan title"`. If a plan
+is attached, read its authored body and any linked sources before deciding it is the right one. Do not
 replace, detach, close, or reopen another task's plan to make the current task fit.
 
 Use retrieval before re-deriving prior decisions or asking the user to repeat context:
@@ -36,7 +37,7 @@ other queries and `facets` or `index-status` before concluding material is not i
 If a tool fails, distinguish missing context from a tool or credential failure; report the
 actual boundary rather than inventing history or a replacement tracking system.
 
-On resume, reconcile the document with current code, working-tree changes, prior evidence,
+On resume, reconcile the authored plan with current code, working-tree changes, prior evidence,
 and the Sulion tree. Reuse completed work that is still valid. Recheck a claim when its sources
 changed or its evidence is insufficient; do not rerun every completed step by default.
 
@@ -53,11 +54,18 @@ sulion plan start "<Feature>" --summary "<intent>; details: <plan-path>" \
   --phase "M1 — <outcome>|<acceptance summary>" --all-pending
 ```
 
-Read `sulion plan --json current` for the root and phase IDs and record them in the document.
-Add or update phases as the design
-settles; do not start a duplicate root. Keep titles recognizable and mappings explicit.
-Use phase IDs for later operations when available. Numbered positions are acceptable only
-after checking the current tree; document milestone M0 is not automatically CLI position 0.
+Read `sulion plan current`. Use the displayed entry and phase numbers. Edit a single
+field directly, for example `sulion plan entry set 1 --text "Keep requirements in Git"`.
+For a correction that needs to change the summary and acceptance together, use the same
+commands in a batch:
+
+```sh
+sulion plan patch update --summary "Requirements live in the product repo" -- phase edit 2 --acceptance "Review the Git diff"
+```
+
+For a longer batch, `sulion plan patch -` reads one ordinary edit per line. In MCP,
+pass the plan title and the same edits as strings to `patch_plan`. Read focused help
+from the installed tool when its interface differs.
 
 ## Expand one milestone
 
@@ -65,14 +73,15 @@ Read the milestone body, its decisions and evidence, and relevant dependencies. 
 expansion exists, inspect and reuse it. Otherwise attach the correct parent and branch:
 
 ```sh
-sulion plan branch "<milestone> — execution" --from <milestone-phase-id> \
+sulion plan branch "<milestone> — execution" --from <phase-number> \
   --summary "Expansion in <plan-path>#<section>" \
   --phase "<step>|<outcome>" --phase "<step>|<outcome>" --all-pending
 ```
 
-Read `sulion plan --json current` for the expansion and step IDs and save them with the
-expansion in the working document before handing off. The document
-contains the actual file/outcome/change/verify detail; the Sulion summary points to it.
+Read `sulion plan current` for the expansion and step numbers. Save each
+step's implementation and acceptance in that branch with `plan phase edit` before handing it off.
+For a document-backed plan, keep the step names with the detailed expansion and
+link to it from the branch synopsis.
 Planning an expansion does not mark its steps as executing.
 
 ## Execute and handle blockers
@@ -85,8 +94,8 @@ implemented and what remains unverified; keep completion pending until that evid
 A prerequisite that is itself a multi-step job gets a nested branch, not hidden extra work:
 
 ```sh
-sulion plan phase set <step-id> blocked --note "<verified blocker>"
-sulion plan branch "<required prerequisite>" --from <step-id> \
+sulion plan phase set <step-number> blocked --note "<verified blocker>"
+sulion plan branch "<required prerequisite>" --from <step-number> \
   --summary "<authorized scope>; details: <plan-path>#<section>" \
   --phase "<diagnose>" --phase "<resolve>"
 ```
@@ -97,13 +106,13 @@ blocker grants no permission to fix it. A small authorized fix can remain in the
 size determines tracking, not authorization. Use `sulion activity` to expose blocked or
 needs-input state, following its command help.
 
-On completion of an authorized prerequisite, update its evidence in the document and use
+On completion of an authorized prerequisite, record its evidence in the plan and use
 `sulion plan return --completed`. Returning clears the parent's blocked state; it does not
 prove the parent acceptance condition. Recheck the affected outcome and resume the parent.
 
 ## Finish or hand off
 
-At a phase boundary, update the document's changes, evidence, unresolved items, and next action.
+At a phase boundary, update the plan's evidence, unresolved items, and next action.
 Complete the expansion's steps, then `sulion plan return --completed` to close that branch.
 Inspect the parent and mark the milestone complete only when its acceptance condition is met.
 Keep future milestones pending. Close the root with `sulion plan close --completed` only when

@@ -17,6 +17,7 @@ Read every `.md` in the repo. Summarize violations in chat with file:line quotes
 - **Status fields with deferral phrasing.** Phrases: "tracked in backlog", "DAW validation pending", "still a scaffold".
 - **Broken links to legacy agent files** (e.g., `CODEX.md` referenced after `AGENTS.md` became canonical).
 - **AGENTS.md / CLAUDE.md duplicated identically.** Should be canonical-plus-import.
+- **Superseded ADRs that still carry their text.** Headers such as "superseded by", "earlier design context" or "do not revive" above a full body.
 
 For each violation, include in the chat summary: file path, line number(s), quoted text, which principle it violates.
 
@@ -37,6 +38,7 @@ These edits change existing content; review carefully:
 - **Strip deferral phrasing from Status lines.** Replace "X is tracked in [backlog]" with the current state alone. The backlog speaks for itself; the changelog speaks for itself.
 - **Remove historical narrative from architecture docs.** The decision rationale lives in ADRs. Lines like "These principles came out of the X work" become straightforward present-tense claims, with a link to the relevant ADR.
 - **Push pros/cons prose out of feature docs into ADRs.** Each extracted block becomes an ADR with Context, Decision, Alternatives Considered, Consequences.
+- **Tombstone superseded ADRs.** An ADR that is superseded, overtaken by events or replaced in full is reduced to its title and one line naming what replaced it and the commit to read the full text at. An ADR superseded only in part keeps its text; surface it and let the user decide.
 
 ## 4. Update the indexes
 

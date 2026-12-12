@@ -5,8 +5,8 @@ description: Expand an imminent milestone of an existing substantial feature or 
 
 # Plan a Phase
 
-Expand one milestone from feature-start. Save the expansion in the working plan document,
-publish its Sulion branch, and hand it to [EXECUTE-PHASE.md](EXECUTE-PHASE.md). Do not expand
+Expand one milestone from feature-start. Save its steps in the authored Sulion branch
+or the existing working plan document on older installations. Hand it to [EXECUTE-PHASE.md](EXECUTE-PHASE.md). Do not expand
 future milestones speculatively.
 
 ## When to use
@@ -45,9 +45,10 @@ or review boundary. Preserve required architecture and durability; do not add ab
 test harnesses to fill template fields.
 
 Resolve routine implementation choices from evidence. Carry unresolved user decisions to the
-step they affect, with the evidence trigger and owner. Persist the steps and useful verification
-in the existing plan document, then create or reconcile the matching Sulion expansion with
-unstarted steps pending. Report the document section and expansion identity.
+step they affect, with the evidence trigger and owner. Create or reconcile the Sulion
+expansion with unstarted steps pending. Persist each step's implementation and acceptance
+in the branch using `plan phase edit` where available. For a document-backed plan, record the
+same detail in its existing section. Report the expansion identity.
 
 Planning alone ends here. If execution is already authorized, load the companion prompt and
 continue within that authorization.

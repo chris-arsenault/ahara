@@ -1,8 +1,8 @@
 # Durable plan contract
 
-The working plan document is the detailed handoff between feature-start, plan-phase, and the
-executor. Sulion provides the corresponding progress tree. Keep one detailed record rather
-than separate chat-only expansions or duplicate reports.
+Use the authored Sulion plan as the detailed handoff when `sulion plan help` exposes
+`entry`. Its synopsis is the compact user-facing read. Use a working plan document
+on older installations. Keep one durable record for the next author.
 
 ## Feature-level record
 
@@ -22,7 +22,14 @@ Include what the work needs; omit empty sections.
 - **Milestones:** numbered M0…Mn, each with scope, dependencies, required observable behavior,
   and evidence that will establish it. Identify checks derived from an implementation choice
   separately from user-required acceptance. Conditional milestones name the condition.
-- **Sulion mapping:** root plan ID, milestone phase IDs, and expansion/step IDs once created.
+- **Hypotheses and examples:** link a testable idea to its goal and record test and
+  result independently of outcome acceptance. Preserve the concrete example and its
+  source. Identify the role of the named thing, which details vary, and the behavior
+  that should hold when they vary. Link the generalized behavior to the applicable
+  commitment once agreed.
+- **Technical details:** name existing owners and callers, the actual design problem,
+  and the chosen pattern or existing idiom with its participants and trade-offs.
+- **Sulion mapping:** plan title and the named, numbered phases shown by `plan current`.
 - **Current state:** completed work, remaining work, blockers, and the next action.
 
 Use `[depends on M#]` between milestones and `[depends on #N]` between expansion steps when
@@ -33,7 +40,8 @@ not automatically questions for the user.
 
 ## Phase expansion
 
-Plan-phase adds an expansion under the selected milestone in the same document:
+Plan-phase attaches an expansion under the selected milestone. Put the detailed steps
+in the branch phases. For a document-backed plan use the equivalent outline:
 
 ```text
 ### M<n> — <outcome>
@@ -41,7 +49,7 @@ Scope: <what this milestone establishes>
 Depends on: <milestones and required results, if any>
 Acceptance: <observable result and constraints>
 Evidence: <checks or review establishing acceptance>
-Sulion: <milestone phase ID>; expansion <plan ID>
+Sulion: <milestone number and title>, expansion <plan title>
 
 #### Execution steps
 1. <coherent outcome> [depends on #N] [DECISION, only if applicable]
@@ -49,7 +57,7 @@ Sulion: <milestone phase ID>; expansion <plan ID>
    - Reference / outcome: <contract, invariant, or claim and its source>
    - Change: <smallest complete implementation>
    - Verify: <evidence, pass condition, and useful baseline or shared-check timing>
-   - State / evidence: <step ID, progress, actual result or unverified remainder>
+   - State / evidence: <step number, progress, actual result or unverified remainder>
 
 #### Changes and resume
 <material plan changes and their evidence; unresolved decisions; next action>
@@ -80,3 +88,5 @@ labels and elapsed time do not establish approval.
 Evidence records identify the check or reviewed source, its actual result, and relevant limits.
 For runtime checks, include the target or revision when it matters. Before a handoff, record
 enough state for a new executor to resume without guessing from the latest chat message.
+Use the guided review before handoff when the CLI supports it. Check existing system paths,
+delivery scope and the current synopsis against the complete authored revision.

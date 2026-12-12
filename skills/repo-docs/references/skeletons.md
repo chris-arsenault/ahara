@@ -102,7 +102,7 @@ Use the matching skeleton when creating each file in the convention.
 ```markdown
 # NNNN — <title>
 
-- Status: Accepted | Proposed | Superseded by ADR-NNNN
+- Status: Accepted | Proposed
 - Date: YYYY-MM-DD
 
 ## Context
@@ -125,6 +125,18 @@ Use the matching skeleton when creating each file in the convention.
 
 Scaffold a new ADR file with `scripts/new-adr.sh <slug>`. It picks the next number, writes the frontmatter, and updates `docs/adr/README.md`.
 
+## ADR tombstone
+
+An ADR that is superseded, overtaken by events or replaced keeps its file and index row and loses its body:
+
+```markdown
+# NNNN — <title>
+
+Superseded by [ADR MMMM](MMMM-<slug>.md). Full text: commit `<sha>`.
+```
+
+Use `Overtaken by events.` when nothing replaced it, or `Replaced by [<document>](<path>).` when the replacement is another document. `<sha>` is a commit that still holds the full text: the commit that superseded the ADR, or the last commit before the tombstone. A reader recovers the text with `git show <sha>:docs/adr/NNNN-<slug>.md`.
+
 ## docs/adr/README.md
 
 ```markdown
@@ -133,7 +145,7 @@ Scaffold a new ADR file with `scripts/new-adr.sh <slug>`. It picks the next numb
 | # | Title | Status | Date |
 | - | ----- | ------ | ---- |
 | [0001](0001-<slug>.md) | <title> | Accepted | YYYY-MM-DD |
-| [0002](0002-<slug>.md) | <title> | Superseded by ADR-0005 | YYYY-MM-DD |
+| [0002](0002-<slug>.md) | <title> | Superseded by ADR-0005 (tombstone) | YYYY-MM-DD |
 ```
 
 ## docs/backlog.md
