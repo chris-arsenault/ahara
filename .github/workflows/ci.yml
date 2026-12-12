@@ -429,6 +429,10 @@ jobs:
 
       - uses: android-actions/setup-android@v3
         if: steps.config.outputs.has_android == 'true'
+        with:
+          # cmdline-tools 16 no longer offers the legacy 'tools' package
+          # that the action installs by default.
+          packages: platform-tools
 
       - name: Install Gradle
         if: steps.config.outputs.has_android == 'true'
