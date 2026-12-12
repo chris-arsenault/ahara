@@ -760,10 +760,6 @@ references. A new Cognito client signs in after `ahara-infra`'s next apply,
 which adds its `/ahara/auth-trigger/clients/<app-key>` parameter to the
 trigger's client map and gives it managed login branding.
 
-Ahara's Auth0 tenant no longer serves any product. Products that left it keep
-`removed { lifecycle { destroy = false } }` blocks for their former Auth0
-resources until the tenant is deleted.
-
 ---
 
 ## Step 7: Frontend Deployment
@@ -1129,18 +1125,10 @@ All platform SSM parameters are published by the `ahara-infra` services layer un
 | `/ahara/cognito/user-pool-arn` | String | ahara-infra |
 | `/ahara/cognito/domain` | String | ahara-infra |
 | `/ahara/cognito/issuer-url` | String | ahara-infra |
+| `/ahara/cognito/owner-subject` | String | ahara-infra |
 | `/ahara/cognito/clients/<app>` | String | ahara-infra / cognito-app module |
 | `/ahara/cognito/alb-client-id` | String | ahara-infra |
 | `/ahara/cognito/alb-client-secret` | SecureString | ahara-infra |
-
-#### /ahara/auth0/*
-
-| Parameter | Type | Source |
-|-----------|------|--------|
-| `/ahara/auth0/domain` | String | Created by hand with the tenant |
-| `/ahara/auth0/client-id` | String | Created by hand with the tenant |
-| `/ahara/auth0/client-secret` | SecureString | Created by hand with the tenant |
-| `/ahara/auth0/issuer` | String | ahara-infra |
 
 #### /ahara/rds/*
 
