@@ -11,6 +11,18 @@ on:
         description: Optional repo-root shell commands for additional Rust CI checks inside the shared job
         type: string
         default: ""
+      rust_result_inputs:
+        description: Repo-relative tracked files and directories that determine reusable Rust results, one per line
+        type: string
+        default: ""
+      rust_extra_ci_artifacts:
+        description: Files or directories produced by rust_extra_ci_commands and needed by later steps, one per line
+        type: string
+        default: ""
+      deploy_artifacts:
+        description: Repo-relative build outputs to carry into the deploy job, one per line
+        type: string
+        default: ""
       terraform_patterns_ref:
         description: Optional full ahara-tf-patterns commit to check out at .ahara-tf-patterns
         type: string
@@ -71,15 +83,17 @@ jobs:
   ci:
     needs: [browser-config, browser]
     # A skipped matrix is valid only when detection explicitly disabled it.
-    # Failed/cancelled detection or any engine must prevent this deploy job.
+    # Failed/cancelled detection or any engine must prevent CI and deployment.
     if: >-
       ${{ !cancelled() && needs.browser-config.result == 'success' &&
           ((needs.browser-config.outputs.enabled == 'true' && needs.browser.result == 'success') ||
            (needs.browser-config.outputs.enabled == 'false' && needs.browser.result == 'skipped')) }}
     runs-on: ubuntu-latest
     concurrency:
-      group: ${{ github.ref == 'refs/heads/main' && format('{0}-deploy', github.event.repository.name) || format('{0}-{1}', github.event.repository.name, github.ref) }}
+      group: ${{ github.ref != 'refs/heads/main' && format('{0}-{1}', github.event.repository.name, github.ref) || (inputs.deploy_artifacts == '' && format('{0}-deploy', github.event.repository.name) || format('{0}-build-{1}', github.event.repository.name, github.run_id)) }}
       cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+    env:
+      DEPLOY_WRITES: ${{ inputs.deploy && github.ref == 'refs/heads/main' && inputs.deploy_artifacts == '' && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -87,7 +101,8 @@ jobs:
 
       - uses: chris-arsenault/ahara/.github/actions/governance-check@main
 
-      - name: Read platform.yml
+      - &platform-config
+        name: Read platform.yml
         id: config
         env:
           BROWSER_CONFIG: ${{ needs.browser-config.outputs.config }}
@@ -291,8 +306,86 @@ jobs:
 
       # ── Rust ────────────────────────────────────────────────
 
-      - name: Restore Rust caches
+      - name: Install cargo-lambda
+        if: steps.config.outputs.has_rust_lambdas == 'true'
+        run: pip3 install cargo-lambda ziglang
+
+      - name: Install cargo-llvm-cov
         if: steps.config.outputs.has_rust == 'true'
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov
+
+      - name: Identify reusable Rust results
+        id: rust-result-key
+        if: steps.config.outputs.has_rust == 'true' && inputs.rust_result_inputs != ''
+        working-directory: ${{ steps.config.outputs.rust_dir }}
+        env:
+          RUST_RESULT_INPUTS: ${{ inputs.rust_result_inputs }}
+          RUST_EXTRA_CI_COMMANDS: ${{ inputs.rust_extra_ci_commands }}
+          RUST_EXTRA_CI_ARTIFACTS: ${{ inputs.rust_extra_ci_artifacts }}
+          RUST_DIR: ${{ steps.config.outputs.rust_dir }}
+          BUILD_RELEASE: ${{ inputs.deploy && github.ref == 'refs/heads/main' && 'true' || 'false' }}
+          RUST_LAMBDAS: ${{ steps.config.outputs.rust_lambdas }}
+          RUST_BINARIES: ${{ steps.config.outputs.rust_binaries }}
+        run: |
+          python3 <<'PY'
+          import hashlib, json, os, re, subprocess
+          from importlib.metadata import version
+          from pathlib import PurePosixPath
+
+          def paths(name):
+              entries = os.environ[name].splitlines()
+              for entry in entries:
+                  if not re.fullmatch(r"[A-Za-z0-9_./-]+", entry) or any(
+                      part in {"", ".", ".."} for part in entry.split("/")
+                  ):
+                      raise SystemExit(f"Invalid repository path in {name}: {entry!r}")
+              return entries
+
+          def git_tree(*paths):
+              return subprocess.check_output([
+                  "git", "-C", os.environ["GITHUB_WORKSPACE"], "ls-tree", "-rz", "HEAD", "--", *paths
+              ])
+
+          root = PurePosixPath(os.environ["RUST_DIR"])
+          inputs = paths("RUST_RESULT_INPUTS")
+          for path in inputs:
+              if not git_tree(path):
+                  raise SystemExit(f"Rust result input is not tracked: {path}")
+          outputs = [str(root / "coverage/lcov.info"), *paths("RUST_EXTRA_CI_ARTIFACTS")]
+          tools = [subprocess.check_output(cmd, text=True).strip() for cmd in (
+              ["rustc", "-Vv"], ["cargo", "-V"], ["cargo", "llvm-cov", "--version"]
+          )]
+          release = os.environ["BUILD_RELEASE"] == "true"
+          if release:
+              lambdas = json.loads(os.environ["RUST_LAMBDAS"])
+              outputs += [str(root / "target/lambda" / name / "bootstrap") for name in lambdas]
+              outputs += [f"{binary['image']}/dist/{binary['bin']}" for binary in json.loads(os.environ["RUST_BINARIES"])]
+              if lambdas:
+                  tools.extend(version(package) for package in ("cargo-lambda", "ziglang"))
+          runner_image = os.environ.get("ImageVersion") or os.environ["GITHUB_RUN_ID"]
+          signature = json.dumps([
+              os.environ["RUNNER_OS"], os.environ["RUNNER_ARCH"], runner_image,
+              release, tools, outputs, os.environ["RUST_EXTRA_CI_COMMANDS"]
+          ])
+          digest = hashlib.sha256(signature.encode() + b"\0" + git_tree("platform.yml", *inputs)).hexdigest()
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print(f"digest={digest}", file=out)
+              print("paths<<OUTPUTS", *outputs, "OUTPUTS", sep="\n", file=out)
+          PY
+
+      # Only complete results are shared across commits. This key has no prefix fallback.
+      - name: Reuse Rust results
+        id: rust-results
+        if: steps.rust-result-key.outputs.digest != ''
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.rust-result-key.outputs.paths }}
+          key: rust-results-v1-${{ steps.rust-result-key.outputs.digest }}
+
+      - name: Restore Rust caches
+        if: steps.config.outputs.has_rust == 'true' && steps.rust-results.outputs.cache-hit != 'true'
         uses: actions/cache/restore@v4
         with:
           path: |
@@ -312,18 +405,8 @@ jobs:
         working-directory: ${{ steps.config.outputs.rust_dir }}
         run: cargo fmt -- --check
 
-      - name: Install cargo-lambda
-        if: steps.config.outputs.has_rust_lambdas == 'true'
-        run: pip3 install cargo-lambda ziglang
-
-      - name: Install cargo-llvm-cov
-        if: steps.config.outputs.has_rust == 'true'
-        uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-llvm-cov
-
       - name: Lint clippy
-        if: steps.config.outputs.has_rust == 'true'
+        if: steps.config.outputs.has_rust == 'true' && steps.rust-results.outputs.cache-hit != 'true'
         working-directory: ${{ steps.config.outputs.rust_dir }}
         run: CARGO_TARGET_DIR=target-clippy cargo clippy --release -- -D warnings -W clippy::cognitive_complexity
 
@@ -350,7 +433,7 @@ jobs:
         run: cargo test --workspace
 
       - name: Run extra Rust CI commands
-        if: steps.config.outputs.has_rust == 'true' && inputs.rust_extra_ci_commands != ''
+        if: steps.config.outputs.has_rust == 'true' && inputs.rust_extra_ci_commands != '' && steps.rust-results.outputs.cache-hit != 'true'
         env:
           RUST_EXTRA_CI_COMMANDS: ${{ inputs.rust_extra_ci_commands }}
         run: |
@@ -361,7 +444,7 @@ jobs:
           bash -euo pipefail "$tmp_script"
 
       - name: Test rust
-        if: steps.config.outputs.has_rust == 'true'
+        if: steps.config.outputs.has_rust == 'true' && steps.rust-results.outputs.cache-hit != 'true'
         working-directory: ${{ steps.config.outputs.rust_dir }}
         run: |
           mkdir -p coverage
@@ -421,20 +504,23 @@ jobs:
 
       # ── Android ────────────────────────────────────────────
 
-      - uses: actions/setup-java@v4
+      - &setup-java
+        uses: actions/setup-java@v4
         if: steps.config.outputs.has_android == 'true'
         with:
           distribution: temurin
           java-version: "17"
 
-      - uses: android-actions/setup-android@v3
+      - &setup-android
+        uses: android-actions/setup-android@v3
         if: steps.config.outputs.has_android == 'true'
         with:
           # cmdline-tools 16 no longer offers the legacy 'tools' package
           # that the action installs by default.
           packages: platform-tools
 
-      - name: Install Gradle
+      - &install-gradle
+        name: Install Gradle
         if: steps.config.outputs.has_android == 'true'
         run: |
           set -euo pipefail
@@ -475,7 +561,8 @@ jobs:
 
       # ── Terraform ───────────────────────────────────────────
 
-      - uses: hashicorp/setup-terraform@v4
+      - &setup-terraform
+        uses: hashicorp/setup-terraform@v4
         if: steps.config.outputs.has_terraform == 'true'
 
       - name: Lint terraform
@@ -562,7 +649,9 @@ jobs:
 
       # ── AWS deployment credentials ─────────────────────────
 
-      - uses: aws-actions/configure-aws-credentials@v6
+      - &deploy-credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        if: inputs.deploy_artifacts == '' || env.DEPLOY_WRITES == 'true'
         with:
           role-to-assume: ${{ secrets.OIDC_ROLE }}
           role-session-name: GitHubActions-${{ github.run_id }}
@@ -571,15 +660,23 @@ jobs:
       # ── Deploy (main only) ─────────────────────────────────
 
       - name: Build Rust lambdas
-        if: inputs.deploy && github.ref == 'refs/heads/main' && steps.config.outputs.has_rust_lambdas == 'true'
+        if: inputs.deploy && github.ref == 'refs/heads/main' && steps.config.outputs.has_rust_lambdas == 'true' && steps.rust-results.outputs.cache-hit != 'true'
         working-directory: ${{ steps.config.outputs.rust_dir }}
+        env:
+          RUST_LAMBDAS: ${{ steps.config.outputs.rust_lambdas }}
         run: |
-          CARGO_TARGET_DIR=target-lambda cargo lambda build --release
-          mkdir -p target
-          ln -sfn "$(pwd)/target-lambda/lambda" target/lambda
+          set -euo pipefail
+          bin_args=()
+          while IFS= read -r bin; do bin_args+=(--bin "$bin"); done < <(
+            python3 -c 'import json, os; print(*json.loads(os.environ["RUST_LAMBDAS"]), sep="\n")'
+          )
+          test "${#bin_args[@]}" -gt 0
+          # Earlier runs cached target/lambda as a symlink. Use regular output files for the handoff.
+          if [ -L target/lambda ]; then rm target/lambda; fi
+          CARGO_TARGET_DIR=target-lambda cargo lambda build --release --lambda-dir "$PWD/target/lambda" "${bin_args[@]}"
 
       - name: Build Rust binaries
-        if: inputs.deploy && github.ref == 'refs/heads/main' && steps.config.outputs.has_rust_binaries == 'true'
+        if: inputs.deploy && github.ref == 'refs/heads/main' && steps.config.outputs.has_rust_binaries == 'true' && steps.rust-results.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           RUST_DIR="${{ steps.config.outputs.rust_dir }}"
@@ -604,8 +701,34 @@ jobs:
         working-directory: ${{ steps.config.outputs.typescript_dir }}
         run: pnpm run build
 
-      - name: Publish to shared F-Droid repo
-        if: inputs.deploy && github.ref == 'refs/heads/main' && steps.config.outputs.has_fdroid == 'true'
+      - name: Verify Rust result files
+        if: steps.rust-result-key.outputs.digest != ''
+        env:
+          RUST_RESULT_PATHS: ${{ steps.rust-result-key.outputs.paths }}
+        run: |
+          while IFS= read -r path; do
+            if [ ! -e "$path" ]; then
+              echo "::error::Missing Rust result: $path"
+              exit 1
+            fi
+          done <<< "$RUST_RESULT_PATHS"
+
+      - name: Save Rust caches
+        if: always() && steps.config.outputs.has_rust == 'true' && steps.rust-results.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            **/target
+            **/target-clippy
+            **/target-cov
+            **/target-lambda
+          key: rust-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
+
+      - &publish-fdroid
+        name: Publish to shared F-Droid repo
+        if: env.DEPLOY_WRITES == 'true' && steps.config.outputs.has_fdroid == 'true'
         working-directory: ${{ steps.config.outputs.android_dir }}
         env:
           FDROID_REPO_NAME: ${{ steps.config.outputs.fdroid_repo_name }}
@@ -705,14 +828,44 @@ jobs:
         if: inputs.deploy && github.ref == 'refs/heads/main' && steps.config.outputs.has_python == 'true'
         run: bash scripts/build-lambda.sh
 
-      - uses: chris-arsenault/ahara/.github/actions/run-migrations@main
-        if: inputs.deploy && github.ref == 'refs/heads/main' && steps.config.outputs.has_migrations == 'true'
+      - name: Package deploy artifacts
+        if: inputs.deploy && github.ref == 'refs/heads/main' && inputs.deploy_artifacts != ''
+        env:
+          DEPLOY_ARTIFACTS: ${{ inputs.deploy_artifacts }}
+        run: |
+          set -euo pipefail
+          files=()
+          while IFS= read -r path; do
+            if [ -z "$path" ]; then continue; fi
+            case "/$path/" in
+              *//*|*/../*|*/./*|*/.git/*) echo "::error::Invalid deploy artifact path: $path"; exit 1 ;;
+            esac
+            files+=("$path")
+          done <<< "$DEPLOY_ARTIFACTS"
+          test "${#files[@]}" -gt 0
+          tar -cf "$RUNNER_TEMP/deploy-build.tar" -- "${files[@]}"
+
+      - name: Upload deploy artifacts
+        if: inputs.deploy && github.ref == 'refs/heads/main' && inputs.deploy_artifacts != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: deploy-build-${{ github.run_id }}
+          path: ${{ runner.temp }}/deploy-build.tar
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 1
+          overwrite: true
+
+      - &run-migrations
+        uses: chris-arsenault/ahara/.github/actions/run-migrations@main
+        if: env.DEPLOY_WRITES == 'true' && steps.config.outputs.has_migrations == 'true'
         with:
           project: ${{ steps.config.outputs.project }}
           migrations-dir: ${{ steps.config.outputs.migrations_dir }}
 
-      - name: Check out pinned Terraform patterns
-        if: inputs.deploy && github.ref == 'refs/heads/main' && steps.config.outputs.has_terraform == 'true' && inputs.terraform_patterns_ref != ''
+      - &terraform-patterns
+        name: Check out pinned Terraform patterns
+        if: env.DEPLOY_WRITES == 'true' && steps.config.outputs.has_terraform == 'true' && inputs.terraform_patterns_ref != ''
         uses: actions/checkout@v6
         with:
           repository: chris-arsenault/ahara-tf-patterns
@@ -723,16 +876,18 @@ jobs:
       # Providers download from their registries' hosts on every fresh runner; third-party ones
       # come from GitHub releases, which time out often enough to fail deploys. A cache keyed on
       # the lock file lets init reuse the exact locked packages, checked against its hashes.
-      - name: Restore Terraform provider cache
+      - &restore-terraform-providers
+        name: Restore Terraform provider cache
         id: terraform-providers
-        if: inputs.deploy && github.ref == 'refs/heads/main' && steps.config.outputs.has_terraform == 'true'
+        if: env.DEPLOY_WRITES == 'true' && steps.config.outputs.has_terraform == 'true'
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/terraform-plugin-cache
           key: terraform-providers-${{ runner.os }}-${{ hashFiles('infrastructure/terraform/.terraform.lock.hcl') }}
 
-      - name: Terraform init
-        if: inputs.deploy && github.ref == 'refs/heads/main' && steps.config.outputs.has_terraform == 'true'
+      - &terraform-init
+        name: Terraform init
+        if: env.DEPLOY_WRITES == 'true' && steps.config.outputs.has_terraform == 'true'
         env:
           STATE_BUCKET: ${{ secrets.STATE_BUCKET }}
           TF_PLUGIN_CACHE_DIR: ${{ runner.temp }}/terraform-plugin-cache
@@ -744,15 +899,17 @@ jobs:
             -backend-config="use_lockfile=true"
 
       # Saved only after a successful init, so a partial download never becomes the cache.
-      - name: Save Terraform provider cache
-        if: inputs.deploy && github.ref == 'refs/heads/main' && steps.config.outputs.has_terraform == 'true' && steps.terraform-providers.outputs.cache-hit != 'true'
+      - &save-terraform-providers
+        name: Save Terraform provider cache
+        if: env.DEPLOY_WRITES == 'true' && steps.config.outputs.has_terraform == 'true' && steps.terraform-providers.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: ${{ runner.temp }}/terraform-plugin-cache
           key: ${{ steps.terraform-providers.outputs.cache-primary-key }}
 
-      - name: Terraform deploy
-        if: inputs.deploy && github.ref == 'refs/heads/main' && steps.config.outputs.has_terraform == 'true'
+      - &terraform-deploy
+        name: Terraform deploy
+        if: env.DEPLOY_WRITES == 'true' && steps.config.outputs.has_terraform == 'true'
         env:
           TERRAFORM_VARIABLES: ${{ inputs.terraform_variables }}
         run: |
@@ -762,12 +919,14 @@ jobs:
 
       # ── TrueNAS deploy (Docker + Komodo) ────────────────────
 
-      - name: Set up Docker Buildx
-        if: inputs.deploy && github.ref == 'refs/heads/main' && steps.config.outputs.has_truenas == 'true' && steps.config.outputs.truenas_images == 'true'
+      - &setup-buildx
+        name: Set up Docker Buildx
+        if: env.DEPLOY_WRITES == 'true' && steps.config.outputs.has_truenas == 'true' && steps.config.outputs.truenas_images == 'true'
         uses: docker/setup-buildx-action@v4
 
-      - name: Build and push Docker images
-        if: inputs.deploy && github.ref == 'refs/heads/main' && steps.config.outputs.has_truenas == 'true' && steps.config.outputs.truenas_images == 'true'
+      - &publish-images
+        name: Build and push Docker images
+        if: env.DEPLOY_WRITES == 'true' && steps.config.outputs.has_truenas == 'true' && steps.config.outputs.truenas_images == 'true'
         run: |
           set -euo pipefail
           echo "${{ github.token }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
@@ -833,8 +992,9 @@ jobs:
             build_and_push "." "$TAG" "$TAG_LATEST" "$CACHE_TAG"
           fi
 
-      - name: Read TrueNAS secrets
-        if: inputs.deploy && github.ref == 'refs/heads/main' && steps.config.outputs.has_truenas == 'true'
+      - &truenas-secrets
+        name: Read TrueNAS secrets
+        if: env.DEPLOY_WRITES == 'true' && steps.config.outputs.has_truenas == 'true'
         id: truenas_secrets
         run: |
           set -euo pipefail
@@ -864,8 +1024,9 @@ jobs:
           PYEOF
         shell: bash
 
-      - uses: chris-arsenault/ahara/.github/actions/deploy-truenas@main
-        if: inputs.deploy && github.ref == 'refs/heads/main' && steps.config.outputs.has_truenas == 'true'
+      - &deploy-truenas
+        uses: chris-arsenault/ahara/.github/actions/deploy-truenas@main
+        if: env.DEPLOY_WRITES == 'true' && steps.config.outputs.has_truenas == 'true'
         with:
           stack-name: ${{ steps.config.outputs.project }}
           repo: ${{ github.repository }}
@@ -880,9 +1041,10 @@ jobs:
       # down or restarting must not fail the deploy of the thing being
       # observed: the run reports the failure and everything else still lands,
       # and the next deploy re-applies the dashboards.
-      - uses: chris-arsenault/ahara/.github/actions/deploy-grafana-dashboards@main
+      - &deploy-dashboards
+        uses: chris-arsenault/ahara/.github/actions/deploy-grafana-dashboards@main
         continue-on-error: true
-        if: inputs.deploy && github.ref == 'refs/heads/main' && steps.config.outputs.has_grafana_dashboards == 'true'
+        if: env.DEPLOY_WRITES == 'true' && steps.config.outputs.has_grafana_dashboards == 'true'
         with:
           project: ${{ steps.config.outputs.project }}
           dashboards-path: ${{ steps.config.outputs.dashboard_path }}
@@ -890,24 +1052,63 @@ jobs:
           folder-title: ${{ steps.config.outputs.dashboard_folder_title }}
           prune: ${{ steps.config.outputs.dashboard_prune }}
 
-      # ── Save caches (after all build/deploy steps) ─────────
-
-      - name: Save Rust caches
-        if: steps.config.outputs.has_rust == 'true' && always()
-        uses: actions/cache/save@v4
+  deploy:
+    needs: [browser-config, ci]
+    if: inputs.deploy && github.ref == 'refs/heads/main' && inputs.deploy_artifacts != ''
+    runs-on: ubuntu-latest
+    concurrency:
+      group: ${{ format('{0}-deploy', github.event.repository.name) }}
+      cancel-in-progress: false
+      # Parallel builds can finish out of order. Keep pending deploys until the branch check runs.
+      queue: max
+    steps:
+      - uses: actions/checkout@v6
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            **/target
-            **/target-clippy
-            **/target-cov
-            **/target-lambda
-          key: rust-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
+          fetch-depth: 0
+
+      - name: Check that this build is still current
+        run: |
+          set -euo pipefail
+          current=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
+          if [ "$current" = "$GITHUB_SHA" ]; then
+            echo "DEPLOY_WRITES=true" >> "$GITHUB_ENV"
+          else
+            echo "A newer commit superseded this build before deployment."
+          fi
+
+      - *platform-config
+      - name: Download deploy artifacts
+        if: env.DEPLOY_WRITES == 'true'
+        uses: actions/download-artifact@v5
+        with:
+          name: deploy-build-${{ github.run_id }}
+          path: ${{ runner.temp }}/deploy-build
+
+      - name: Restore deploy artifacts
+        if: env.DEPLOY_WRITES == 'true'
+        run: tar -xf "$RUNNER_TEMP/deploy-build/deploy-build.tar"
+
+      - *setup-terraform
+      - *setup-java
+      - *setup-android
+      - *install-gradle
+      - *deploy-credentials
+      - *publish-fdroid
+      - *run-migrations
+      - *terraform-patterns
+      - *restore-terraform-providers
+      - *terraform-init
+      - *save-terraform-providers
+      - *terraform-deploy
+      - *setup-buildx
+      - *publish-images
+      - *truenas-secrets
+      - *deploy-truenas
+      - *deploy-dashboards
 
   report:
     if: always()
-    needs: [browser-config, browser, ci]
+    needs: [browser-config, browser, ci, deploy]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6

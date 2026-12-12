@@ -33,6 +33,23 @@ For most projects, omitting `with:` is correct. `rust_extra_ci_commands` exists 
 
 The shared workflow reads `platform.yml` and runs the appropriate steps based on the declared stack.
 
+`rust_result_inputs` lists tracked repo-relative files and directories that
+determine Rust check and build results. Include the manifests, toolchain
+configuration, sources, test inputs, and files used by `rust_extra_ci_commands`.
+List generated outputs from that command in `rust_extra_ci_artifacts` if later
+steps use them. The exact cache also contains Rust coverage and any declared
+release binaries built in that run. The key includes file paths and contents,
+`platform.yml`, runner image version, tool versions, and the extra command. A
+miss uses the regular Cargo caches and runs the checks. Bump the Rust results
+cache version when the shared Rust checks or build commands change.
+
+`deploy_artifacts` lists generated files and directories relative to the repo
+root, one per line. List every output the deployment reads, including any files
+created for Docker contexts. CI builds and archives those paths before the
+serialized deploy job downloads and restores them at the same locations. A build
+superseded on `main` while waiting skips deployment. Callers without a path list
+deploy from the build workspace.
+
 Python Lambda projects provide `scripts/build-lambda.sh`; the existing shared
 Python build step invokes it during an enabled deployment on `main`. That script
 owns packaging only. Frontend builds, Terraform apply, credentials, deployment
@@ -68,9 +85,9 @@ Browser testing is detected before the `ci` job. A TypeScript package with a
 `test:browser` script gets parallel Chromium, Firefox and WebKit jobs. All required
 engines, production journeys and repository prerequisites must pass before `ci`
 starts, so they gate every deployment path inside that job. Projects without the
-script skip the matrix and continue normally. This keeps the existing combined
-validation/deployment job and its build caches intact; lint and unit tests run
-after the browser matrix for projects that enable it.
+script skip the matrix and continue normally. Lint and unit tests run after the
+browser matrix for projects that enable it. A separate deploy job also requires
+the `ci` job to succeed.
 
 ### What it does NOT do
 
@@ -212,7 +229,10 @@ python3 .github/actions/browser-config/test_config.py
 node --test .github/actions/browser-runtime/run.test.mjs
 ```
 
-`rust_artifacts` is mandatory whenever `rust` is in `stack`. Use `rust_artifacts: {}` for rust code with no deployable artifacts (e.g. a library-only crate). The two sub-keys are independent — a project can declare `lambdas`, `binaries`, both, or neither. `truenas: true` no longer implies a Rust binary build; declare `binaries:` if your Docker image needs one.
+`rust_artifacts` is mandatory whenever `rust` is in `stack`. Use
+`rust_artifacts: {}` for Rust code with no deployable artifacts. The two sub-keys
+are independent. Cargo Lambda builds only the binaries declared under `lambdas`.
+Declare `binaries` for native binaries copied into Docker contexts.
 
 When `truenas: true` without `images`, a single image is built from the repo root. When `images` is present, each entry is a component directory containing its own `Dockerfile`, pushed to `ghcr.io/chris-arsenault/{project}/{component}:{sha}`.
 
