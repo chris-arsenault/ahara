@@ -502,10 +502,14 @@ jobs:
       # nixos/nix image, so runners need docker only — no nix installer.
       # VM tests must be written single-machine and KVM-free (sulion style)
       # so they complete under TCG emulation on hosted runners.
+      # Both builds use the cacheonly output: only the RUN result matters.
+      # Docker 29 (Ubuntu 26.04 runners) stores an exported image as both a
+      # compressed and an unpacked copy, and exporting the multi-GB nix store
+      # layer fills the runner disk (actions/runner-images#15233).
 
       - name: Lint nix flake
         if: steps.config.outputs.has_nix == 'true'
-        run: docker build --target evaluate -f ci/Dockerfile.check .
+        run: docker build --target evaluate --output type=cacheonly -f ci/Dockerfile.check .
 
       # The VM test is the runner's heaviest disk and memory consumer. Record
       # both around the build, and on failure prune the build cache so the
@@ -525,7 +529,7 @@ jobs:
             done ) &
           sampler=$!
           status=0
-          docker build --target test -f ci/Dockerfile.check . || status=$?
+          docker build --target test --output type=cacheonly -f ci/Dockerfile.check . || status=$?
           kill "${sampler}"
           report_resources "after VM test (exit ${status})"
           if [ "${status}" -ne 0 ]; then
