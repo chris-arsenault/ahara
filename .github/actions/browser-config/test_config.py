@@ -230,6 +230,32 @@ class DeploymentGateTests(unittest.TestCase):
             ):
                 self.assertEqual(eval(f"({evaluated})", {"__builtins__": {}}), expected)
 
+    def test_deploy_explicitly_gates_on_ci_even_when_a_browser_ancestor_was_skipped(self):
+        workflow = yaml.safe_load(
+            (Path(__file__).parents[2] / "workflows/ci.yml").read_text()
+        )
+        deploy = workflow["jobs"]["deploy"]
+        self.assertIn("ci", deploy["needs"])
+        expression = deploy["if"].removeprefix("${{").removesuffix("}}").strip()
+        for status, cancelled, enabled, ref, artifacts in itertools.product(
+            ["success", "failure", "skipped", "cancelled"], [False, True], [False, True],
+            ["refs/heads/main", "refs/pull/1/merge"], ["", "frontend/dist"],
+        ):
+            replacements = {
+                "!cancelled()": repr(not cancelled),
+                "needs.ci.result": repr(status),
+                "inputs.deploy_artifacts": repr(artifacts),
+                "inputs.deploy": repr(enabled),
+                "github.ref": repr(ref),
+            }
+            evaluated = expression
+            for key, value in replacements.items():
+                evaluated = evaluated.replace(key, value)
+            evaluated = evaluated.replace("&&", "and").replace("||", "or")
+            expected = status == "success" and not cancelled and enabled and ref == "refs/heads/main" and bool(artifacts)
+            with self.subTest(status=status, cancelled=cancelled, enabled=enabled, ref=ref, artifacts=artifacts):
+                self.assertEqual(eval(f"({evaluated})", {"__builtins__": {}}), expected)
+
 
 if __name__ == "__main__":
     unittest.main()

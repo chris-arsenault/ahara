@@ -1054,7 +1054,10 @@ jobs:
 
   deploy:
     needs: [browser-config, ci]
-    if: inputs.deploy && github.ref == 'refs/heads/main' && inputs.deploy_artifacts != ''
+    # CI has already checked the browser result, including an explicitly skipped matrix.
+    if: >-
+      ${{ !cancelled() && needs.ci.result == 'success' && inputs.deploy &&
+          github.ref == 'refs/heads/main' && inputs.deploy_artifacts != '' }}
     runs-on: ubuntu-latest
     concurrency:
       group: ${{ format('{0}-deploy', github.event.repository.name) }}
