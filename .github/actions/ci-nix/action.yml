@@ -1,0 +1,36 @@
+name: Check Nix
+description: Check Nix for a planned Ahara job.
+runs:
+  using: composite
+  steps:
+    - name: Lint nix flake
+      shell: bash
+      run: docker build --target evaluate --output type=cacheonly -f ci/Dockerfile.check .
+
+    # The VM test is the runner's heaviest disk and memory consumer. Record
+    # both around the build, and on failure prune the build cache so the
+    # runner can still run the always() steps and upload this log.
+    - name: Test nix VM
+      shell: bash
+      run: |
+        report_resources() {
+          echo "── runner resources: $1"
+          df -h / "${RUNNER_TEMP}"
+          free -m
+          docker system df || echo "docker system df failed"
+        }
+        report_resources "before VM test"
+        ( while sleep 60; do
+            echo "── $(date -u +%T) avail on /: $(df -h --output=avail / | tail -1 | tr -d ' '), mem available: $(free -m | awk '/^Mem:/{print $7}') MiB"
+          done ) &
+        sampler=$!
+        status=0
+        docker build --target test --output type=cacheonly -f ci/Dockerfile.check . || status=$?
+        kill "${sampler}"
+        report_resources "after VM test (exit ${status})"
+        if [ "${status}" -ne 0 ]; then
+          echo "Pruning the docker build cache so the runner can upload this log"
+          docker builder prune --all --force >/dev/null || echo "docker builder prune failed"
+          report_resources "after prune"
+        fi
+        exit "${status}"

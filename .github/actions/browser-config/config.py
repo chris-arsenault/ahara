@@ -20,7 +20,10 @@ def source_directory(root, manifest):
     candidates = []
     for directory, dirs, files in os.walk(root):
         dirs[:] = sorted(
-            d for d in dirs if d not in {"node_modules", "backend", ".git"}
+            d
+            for d in dirs
+            if d
+            not in {"node_modules", "backend", ".git", ".venv", "target", ".terraform"}
         )
         if "package.json" in files:
             candidates.append(Path(directory).relative_to(root))
@@ -36,6 +39,8 @@ def detect(root):
     settings = manifest.get("browser_tests")
     disabled = {"enabled": False, "engines": [], "artifacts": []}
     if settings is False:
+        if "typescript" in manifest.get("stack", []):
+            disabled["directory"] = source_directory(root, manifest)
         return disabled
     if settings is not None and settings is not True and not isinstance(settings, dict):
         raise ValueError("browser_tests must be a boolean or mapping")
@@ -54,7 +59,7 @@ def detect(root):
     if not scripts.get("test:browser"):
         if settings is not None:
             raise ValueError("browser_tests requires a test:browser package script")
-        return disabled
+        return {**disabled, "directory": directory}
     settings = settings if isinstance(settings, dict) else {}
     unknown = settings.keys() - {"engines", "artifacts", "runtime"}
     if unknown:

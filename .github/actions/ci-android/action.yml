@@ -1,0 +1,33 @@
+name: Build Android
+description: Build Android for a planned Ahara job.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: "17"
+
+    - uses: android-actions/setup-android@v3
+      with:
+        # cmdline-tools 16 no longer offers the legacy 'tools' package
+        # that the action installs by default.
+        packages: platform-tools
+
+    - name: Install Gradle
+      shell: bash
+      run: |
+        set -euo pipefail
+        curl -fsSL -o /tmp/gradle.zip https://services.gradle.org/distributions/gradle-8.9-bin.zip
+        unzip -q /tmp/gradle.zip -d /tmp
+        echo "/tmp/gradle-8.9/bin" >> "$GITHUB_PATH"
+
+    - name: Build Android
+      working-directory: ${{ fromJSON(env.CONFIG).android.dir }}
+      env:
+        TASKS: ${{ fromJSON(env.CONFIG).android.ci_task }}
+      shell: bash
+      run: |
+        read -ra tasks <<< "$TASKS"
+        if [[ "$PUBLISH" == true ]]; then tasks+=(assembleRelease); fi
+        gradle --no-daemon "${tasks[@]}"

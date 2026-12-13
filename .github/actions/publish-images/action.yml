@@ -1,0 +1,75 @@
+name: Publish container images
+description: Publish container images for a planned Ahara job.
+runs:
+  using: composite
+  steps:
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v4
+
+    - name: Build and push Docker images
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PROJECT: ${{ fromJSON(env.CONFIG).project }}
+        IMAGES: ${{ toJSON(fromJSON(env.CONFIG).images) }}
+        CA_IMAGES: ${{ toJSON(fromJSON(env.CONFIG).content_addressed_images) }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        SHA="$GITHUB_SHA"
+        CA_LIST=$(echo "${CA_IMAGES:-[]}" | python3 -c "import sys,json; print(' '.join(json.load(sys.stdin)))")
+
+        build_and_push() {
+          local context="$1"
+          local tag="$2"
+          local latest_tag="$3"
+          local cache_tag="$4"
+          local content_tag="${5:-}"
+
+          local extra_tags=()
+          if [ -n "$content_tag" ]; then
+            extra_tags+=(--tag "$content_tag")
+          fi
+          echo "Building ${tag} from ${context}"
+          docker buildx build \
+            --push \
+            --tag "$tag" \
+            --tag "$latest_tag" \
+            "${extra_tags[@]}" \
+            --cache-from "type=registry,ref=${cache_tag}" \
+            --cache-to "type=registry,ref=${cache_tag},mode=max" \
+            "$context"
+        }
+
+        if [ "$(jq length <<< "$IMAGES")" -gt 0 ]; then
+          # Multi-image: one per component
+          for COMPONENT in $(echo "$IMAGES" | python3 -c "import sys,json; [print(c) for c in json.load(sys.stdin)]"); do
+            TAG="ghcr.io/chris-arsenault/${PROJECT}/${COMPONENT}:${SHA}"
+            TAG_LATEST="ghcr.io/chris-arsenault/${PROJECT}/${COMPONENT}:latest"
+            CACHE_TAG="ghcr.io/chris-arsenault/${PROJECT}/${COMPONENT}:buildcache"
+            case " ${CA_LIST} " in
+              *" ${COMPONENT} "*)
+                # Content-addressed: the tag is the git tree hash of the
+                # component directory. Same tree → the image already exists;
+                # re-point :sha and :latest at it without building.
+                TREE=$(git rev-parse "HEAD:${COMPONENT}")
+                TAG_CONTENT="ghcr.io/chris-arsenault/${PROJECT}/${COMPONENT}:t-${TREE}"
+                if docker manifest inspect "$TAG_CONTENT" >/dev/null 2>&1; then
+                  echo "Content unchanged for ${COMPONENT} (tree ${TREE}); retagging ${TAG}"
+                  docker buildx imagetools create -t "$TAG" -t "$TAG_LATEST" "$TAG_CONTENT"
+                else
+                  build_and_push "${COMPONENT}/" "$TAG" "$TAG_LATEST" "$CACHE_TAG" "$TAG_CONTENT"
+                fi
+                ;;
+              *)
+                build_and_push "${COMPONENT}/" "$TAG" "$TAG_LATEST" "$CACHE_TAG"
+                ;;
+            esac
+          done
+        else
+          # Single image from root
+          TAG="ghcr.io/chris-arsenault/${PROJECT}:${SHA}"
+          TAG_LATEST="ghcr.io/chris-arsenault/${PROJECT}:latest"
+          CACHE_TAG="ghcr.io/chris-arsenault/${PROJECT}:buildcache"
+          build_and_push "." "$TAG" "$TAG_LATEST" "$CACHE_TAG"
+        fi

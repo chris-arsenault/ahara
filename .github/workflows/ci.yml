@@ -8,7 +8,7 @@ on:
         type: boolean
         default: true
       rust_extra_ci_commands:
-        description: Optional repo-root shell commands for additional Rust CI checks inside the shared job
+        description: Repository commands to run once before frontend checks or in a standalone Rust task
         type: string
         default: ""
       rust_result_inputs:
@@ -38,963 +38,205 @@ on:
         required: true
 
 jobs:
-  browser-config:
+  plan:
     runs-on: ubuntu-latest
     permissions:
       contents: read
     outputs:
-      enabled: ${{ steps.browser.outputs.enabled }}
-      config: ${{ steps.browser.outputs.config }}
+      config: ${{ steps.plan.outputs.config }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+      products: ${{ steps.plan.outputs.products }}
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - uses: chris-arsenault/ahara/.github/actions/governance-check@main
       - uses: chris-arsenault/ahara/.github/actions/browser-config@main
         id: browser
+      - uses: chris-arsenault/ahara/.github/actions/ci-plan@main
+        id: plan
+        env:
+          BUILD_RELEASE: ${{ inputs.deploy && github.ref == 'refs/heads/main' }}
+          BROWSER_CONFIG: ${{ steps.browser.outputs.config }}
+          TERRAFORM_PATTERNS_REF: ${{ inputs.terraform_patterns_ref }}
+          TERRAFORM_VARIABLES: ${{ inputs.terraform_variables }}
+          RUST_RESULT_INPUTS: ${{ inputs.rust_result_inputs }}
+          RUST_EXTRA_CI_COMMANDS: ${{ inputs.rust_extra_ci_commands }}
+          RUST_EXTRA_CI_ARTIFACTS: ${{ inputs.rust_extra_ci_artifacts }}
+          DEPLOY_ARTIFACTS: ${{ inputs.deploy_artifacts }}
 
-  browser:
-    name: Browser (${{ matrix.engine }})
-    needs: [browser-config]
-    if: needs.browser-config.outputs.enabled == 'true'
-    runs-on: ubuntu-24.04
+  ci:
+    needs: plan
+    name: ${{ matrix.task }}
+    runs-on: ${{ matrix.engine && 'ubuntu-24.04' || 'ubuntu-latest' }}
     permissions:
       contents: read
     strategy:
       fail-fast: false
-      matrix:
-        engine: ${{ fromJSON(needs.browser-config.outputs.config).engines }}
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    concurrency:
+      group: ahara-ci-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}-${{ matrix.task }}
+      cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+    env:
+      CONFIG: ${{ needs.plan.outputs.config }}
+      TASK: ${{ matrix.task }}
+      PUBLISH: ${{ matrix.publish }}
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: chris-arsenault/ahara/.github/actions/browser-tests@main
-        with:
-          config: ${{ needs.browser-config.outputs.config }}
-          engine: ${{ matrix.engine }}
-      - name: Upload browser artifacts
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ahara-browser-${{ matrix.engine }}
-          path: ${{ fromJSON(needs.browser-config.outputs.config).artifact_paths }}
-          if-no-files-found: ignore
-          retention-days: 7
 
-  ci:
-    needs: [browser-config, browser]
-    # A skipped matrix is valid only when detection explicitly disabled it.
-    # Failed/cancelled detection or any engine must prevent CI and deployment.
-    if: >-
-      ${{ !cancelled() && needs.browser-config.result == 'success' &&
-          ((needs.browser-config.outputs.enabled == 'true' && needs.browser.result == 'success') ||
-           (needs.browser-config.outputs.enabled == 'false' && needs.browser.result == 'skipped')) }}
-    runs-on: ubuntu-latest
-    concurrency:
-      group: ${{ github.ref != 'refs/heads/main' && format('{0}-{1}', github.event.repository.name, github.ref) || (inputs.deploy_artifacts == '' && format('{0}-deploy', github.event.repository.name) || format('{0}-build-{1}', github.event.repository.name, github.run_id)) }}
-      cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
-    env:
-      DEPLOY_WRITES: ${{ inputs.deploy && github.ref == 'refs/heads/main' && inputs.deploy_artifacts == '' && 'true' || 'false' }}
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-
-      - uses: chris-arsenault/ahara/.github/actions/governance-check@main
-
-      - &platform-config
-        name: Read platform.yml
-        id: config
+      - name: ${{ matrix.rust == 'lint' && 'Lint Rust' || matrix.rust == 'coverage' && 'Test Rust' || matrix.rust == 'linux' && 'Build Linux executables' || 'Run extra Rust commands' }}
+        if: matrix.rust
+        uses: chris-arsenault/ahara/.github/actions/ci-rust@main
         env:
-          BROWSER_CONFIG: ${{ needs.browser-config.outputs.config }}
-          TERRAFORM_PATTERNS_REF: ${{ inputs.terraform_patterns_ref }}
-          TERRAFORM_VARIABLES: ${{ inputs.terraform_variables }}
-        run: |
-          set -euo pipefail
-          python3 << 'PYEOF'
-          import yaml, os, json, re
-          patterns_ref = os.environ.get("TERRAFORM_PATTERNS_REF", "")
-          if patterns_ref and not re.fullmatch(r"[a-f0-9]{40}", patterns_ref):
-              raise SystemExit("terraform_patterns_ref must be a full lowercase commit SHA")
-          terraform_variables = json.loads(os.environ.get("TERRAFORM_VARIABLES", "{}"))
-          if not isinstance(terraform_variables, dict):
-              raise SystemExit("terraform_variables must be a JSON object")
-          with open("platform.yml") as f:
-              cfg = yaml.safe_load(f)
-          stack = cfg.get("stack", [])
-          out = os.environ["GITHUB_OUTPUT"]
-          with open(out, "a") as f:
-              f.write(f"project={cfg['project']}\n")
-              f.write(f"has_rust={'true' if 'rust' in stack else 'false'}\n")
-              f.write(f"has_typescript={'true' if 'typescript' in stack else 'false'}\n")
-              f.write(f"has_python={'true' if 'python' in stack else 'false'}\n")
-              f.write(f"has_terraform={'true' if 'terraform' in stack else 'false'}\n")
-              f.write(f"has_vendor={'true' if 'vendor' in stack else 'false'}\n")
-              f.write(f"has_android={'true' if 'android' in stack else 'false'}\n")
-              f.write(f"has_nix={'true' if 'nix' in stack else 'false'}\n")
-              f.write(f"has_migrations={'true' if cfg.get('migrations') else 'false'}\n")
-              f.write(f"migrations_dir={cfg.get('migrations', '')}\n")
-              f.write(f"has_truenas={'true' if cfg.get('truenas') else 'false'}\n")
-              f.write(f"truenas_images={'true' if cfg.get('truenas_images', True) else 'false'}\n")
-              truenas_compose_path = cfg.get('truenas_compose_path', 'compose.yaml')
-              f.write(f"truenas_compose_path={truenas_compose_path}\n")
-              f.write(f"truenas_compose_check_paths={json.dumps(cfg.get('truenas_compose_check_paths') or [truenas_compose_path])}\n")
-              truenas_roles_anywhere = cfg.get('truenas_roles_anywhere') or {}
-              if truenas_roles_anywhere and not isinstance(truenas_roles_anywhere, dict):
-                  raise SystemExit("platform.yml: truenas_roles_anywhere must be a mapping")
-              normalized_ra = []
-              for name, workload in truenas_roles_anywhere.items():
-                  if not isinstance(name, str) or not name.strip():
-                      raise SystemExit("platform.yml: truenas_roles_anywhere workload names must be non-empty strings")
-                  if not isinstance(workload, dict):
-                      workload = {}
-                  env_prefix = workload.get("env_prefix") or f"AWS_RA_{name.upper().replace('-', '_')}"
-                  if not isinstance(env_prefix, str) or not env_prefix.strip():
-                      raise SystemExit(f"platform.yml: truenas_roles_anywhere.{name}.env_prefix must be a string")
-                  normalized_ra.append({"name": name, "env_prefix": env_prefix})
-              f.write(f"truenas_roles_anywhere={json.dumps(normalized_ra)}\n")
-              dashboards_cfg = (cfg.get("observability") or {}).get("dashboards") or {}
-              has_grafana_dashboards = bool(dashboards_cfg)
-              if dashboards_cfg and not isinstance(dashboards_cfg, dict):
-                  raise SystemExit("platform.yml: observability.dashboards must be a mapping")
-              dashboard_path = dashboards_cfg.get("path", "")
-              dashboard_folder_uid = dashboards_cfg.get("folder_uid", "")
-              dashboard_folder_title = dashboards_cfg.get("folder_title", "")
-              dashboard_prune = dashboards_cfg.get("prune", True)
-              if has_grafana_dashboards:
-                  missing = [
-                      key for key, value in {
-                          "path": dashboard_path,
-                          "folder_uid": dashboard_folder_uid,
-                          "folder_title": dashboard_folder_title,
-                      }.items()
-                      if not isinstance(value, str) or not value.strip()
-                  ]
-                  if missing:
-                      raise SystemExit(
-                          "platform.yml: observability.dashboards missing required key(s): "
-                          + ", ".join(missing)
-                      )
-                  if not isinstance(dashboard_prune, bool):
-                      raise SystemExit("platform.yml: observability.dashboards.prune must be a boolean")
-              f.write(f"has_grafana_dashboards={'true' if has_grafana_dashboards else 'false'}\n")
-              f.write(f"dashboard_path={dashboard_path}\n")
-              f.write(f"dashboard_folder_uid={dashboard_folder_uid}\n")
-              f.write(f"dashboard_folder_title={dashboard_folder_title}\n")
-              f.write(f"dashboard_prune={'true' if dashboard_prune else 'false'}\n")
-              # Rust artifacts — explicit declaration of what gets built where
-              rust_artifacts = cfg.get("rust_artifacts") or {}
-              rust_lambdas = rust_artifacts.get("lambdas") or []
-              rust_binaries = rust_artifacts.get("binaries") or []
-              f.write(f"has_rust_lambdas={'true' if rust_lambdas else 'false'}\n")
-              f.write(f"has_rust_binaries={'true' if rust_binaries else 'false'}\n")
-              f.write(f"rust_lambdas={json.dumps(rust_lambdas)}\n")
-              f.write(f"rust_binaries={json.dumps(rust_binaries)}\n")
-              f.write(f"rust_telemetry_adoption={'true' if cfg.get('rust_telemetry_adoption') else 'false'}\n")
-              android_cfg = cfg.get("android") or {}
-              if "android" in stack:
-                  if not isinstance(android_cfg, dict):
-                      raise SystemExit("platform.yml: android must be a mapping when present")
-                  missing = [
-                      key for key, value in {
-                          "android.dir": android_cfg.get("dir"),
-                          "android.ci_task": android_cfg.get("ci_task"),
-                      }.items()
-                      if not isinstance(value, str) or not value.strip()
-                  ]
-                  if missing:
-                      raise SystemExit("platform.yml: android missing required key(s): " + ", ".join(missing))
-                  android_dir = android_cfg["dir"]
-                  android_gradle_task = android_cfg["ci_task"]
-              else:
-                  android_dir = ""
-                  android_gradle_task = ""
-              f.write(f"android_dir={android_dir}\n")
-              f.write(f"android_gradle_task={android_gradle_task}\n")
-              fdroid_cfg = cfg.get("fdroid") or {}
-              has_fdroid = bool(fdroid_cfg)
-              if fdroid_cfg and not isinstance(fdroid_cfg, dict):
-                  raise SystemExit("platform.yml: fdroid must be a mapping when present")
-              if has_fdroid:
-                  missing = [
-                      key for key, value in {
-                          "app_id": fdroid_cfg.get("app_id"),
-                          "repo_name": fdroid_cfg.get("repo_name"),
-                          "repo_description": fdroid_cfg.get("repo_description"),
-                          "hostname": fdroid_cfg.get("hostname"),
-                          "apk_glob": fdroid_cfg.get("apk_glob"),
-                          "metadata_path": fdroid_cfg.get("metadata_path"),
-                      }.items()
-                      if not isinstance(value, str) or not value.strip()
-                  ]
-                  if missing:
-                      raise SystemExit("platform.yml: fdroid missing required key(s): " + ", ".join(missing))
-                  fdroid_repo_name = fdroid_cfg["repo_name"]
-                  fdroid_repo_description = fdroid_cfg["repo_description"]
-                  fdroid_hostname = fdroid_cfg["hostname"]
-                  fdroid_app_id = fdroid_cfg["app_id"]
-                  fdroid_apk_glob = fdroid_cfg["apk_glob"]
-                  fdroid_metadata_path = fdroid_cfg["metadata_path"]
-              else:
-                  fdroid_repo_name = ""
-                  fdroid_repo_description = ""
-                  fdroid_hostname = ""
-                  fdroid_app_id = ""
-                  fdroid_apk_glob = ""
-                  fdroid_metadata_path = ""
-              f.write(f"has_fdroid={'true' if has_fdroid else 'false'}\n")
-              f.write(f"fdroid_repo_name={fdroid_repo_name}\n")
-              f.write(f"fdroid_repo_description={fdroid_repo_description}\n")
-              f.write(f"fdroid_hostname={fdroid_hostname}\n")
-              f.write(f"fdroid_app_id={fdroid_app_id}\n")
-              f.write(f"fdroid_apk_glob={fdroid_apk_glob}\n")
-              f.write(f"fdroid_metadata_path={fdroid_metadata_path}\n")
-              rust_shared_crates_dir = cfg.get("rust_shared_crates_dir", "")
-              f.write(f"has_rust_shared_crates={'true' if rust_shared_crates_dir else 'false'}\n")
-              f.write(f"rust_shared_crates_dir={rust_shared_crates_dir}\n")
-              # Detect directories from filesystem unless the manifest pins them
-              import glob
-              cargo_files = glob.glob('**/Cargo.toml', recursive=True)
-              rust_dir_override = cfg.get('rust_dir')
-              if rust_dir_override:
-                  rust_dir = rust_dir_override
-              elif cargo_files:
-                  # Find the workspace root (shallowest Cargo.toml)
-                  rust_dir = os.path.dirname(sorted(cargo_files, key=lambda p: p.count('/'))[0]) or '.'
-              else:
-                  rust_dir = 'backend'
-              browser_config = json.loads(os.environ['BROWSER_CONFIG'])
-              typescript_dir_override = cfg.get('typescript_dir') or browser_config.get('directory')
-              pkg_jsons = [p for p in glob.glob('**/package.json', recursive=True)
-                           if 'node_modules' not in p and 'backend' not in p]
-              if typescript_dir_override:
-                  ts_dir = typescript_dir_override
-              elif pkg_jsons:
-                  ts_dir = os.path.dirname(sorted(pkg_jsons, key=lambda p: p.count('/'))[0]) or '.'
-              else:
-                  ts_dir = 'frontend'
-              python_dir = cfg.get('python_dir', rust_dir)
-              python_source_dir = cfg.get('python_source_dir', 'src/')
-              f.write(f"rust_dir={rust_dir}\n")
-              f.write(f"typescript_dir={ts_dir}\n")
-              f.write(f"python_dir={python_dir}\n")
-              f.write(f"python_source_dir={python_source_dir}\n")
-              images = cfg.get('images', [])
-              if images:
-                  f.write(f"images={json.dumps(images)}\n")
-              else:
-                  f.write(f"images=\n")
-              # Content-addressed images: skip the build when the component
-              # tree is unchanged. Only valid for self-contained components —
-              # a component that receives per-commit rust binaries changes
-              # every commit by construction, so content addressing it would
-              # ship stale binaries under a fresh :sha tag.
-              ca_images = cfg.get('content_addressed_images') or []
-              if not isinstance(ca_images, list) or any(
-                  not isinstance(i, str) or not i.strip() for i in ca_images
-              ):
-                  raise SystemExit("platform.yml: content_addressed_images must be a list of image names")
-              unknown = [i for i in ca_images if i not in images]
-              if unknown:
-                  raise SystemExit("platform.yml: content_addressed_images entries missing from images: " + ", ".join(unknown))
-              binary_images = {b.get('image') for b in rust_binaries if isinstance(b, dict)}
-              clash = [i for i in ca_images if i in binary_images]
-              if clash:
-                  raise SystemExit("platform.yml: content_addressed_images receive per-commit rust binaries: " + ", ".join(clash))
-              f.write(f"content_addressed_images={json.dumps(ca_images)}\n")
-          PYEOF
-        shell: bash
+          RUST_TASK: ${{ matrix.rust }}
+          RUST_EXTRA_CI_COMMANDS: ${{ matrix.rust == 'extra' && inputs.rust_extra_ci_commands || '' }}
 
-      # ── Rust ────────────────────────────────────────────────
-
-      - name: Install cargo-lambda
-        if: steps.config.outputs.has_rust_lambdas == 'true'
-        run: pip3 install cargo-lambda ziglang
-
-      - name: Install cargo-llvm-cov
-        if: steps.config.outputs.has_rust == 'true'
-        uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-llvm-cov
-
-      - name: Identify reusable Rust results
-        id: rust-result-key
-        if: steps.config.outputs.has_rust == 'true' && inputs.rust_result_inputs != ''
-        working-directory: ${{ steps.config.outputs.rust_dir }}
-        env:
-          RUST_RESULT_INPUTS: ${{ inputs.rust_result_inputs }}
-          RUST_EXTRA_CI_COMMANDS: ${{ inputs.rust_extra_ci_commands }}
-          RUST_EXTRA_CI_ARTIFACTS: ${{ inputs.rust_extra_ci_artifacts }}
-          RUST_DIR: ${{ steps.config.outputs.rust_dir }}
-          BUILD_RELEASE: ${{ inputs.deploy && github.ref == 'refs/heads/main' && 'true' || 'false' }}
-          RUST_LAMBDAS: ${{ steps.config.outputs.rust_lambdas }}
-          RUST_BINARIES: ${{ steps.config.outputs.rust_binaries }}
-        run: |
-          python3 <<'PY'
-          import hashlib, json, os, re, subprocess
-          from importlib.metadata import version
-          from pathlib import PurePosixPath
-
-          def paths(name):
-              entries = os.environ[name].splitlines()
-              for entry in entries:
-                  if not re.fullmatch(r"[A-Za-z0-9_./-]+", entry) or any(
-                      part in {"", ".", ".."} for part in entry.split("/")
-                  ):
-                      raise SystemExit(f"Invalid repository path in {name}: {entry!r}")
-              return entries
-
-          def git_tree(*paths):
-              return subprocess.check_output([
-                  "git", "-C", os.environ["GITHUB_WORKSPACE"], "ls-tree", "-rz", "HEAD", "--", *paths
-              ])
-
-          root = PurePosixPath(os.environ["RUST_DIR"])
-          inputs = paths("RUST_RESULT_INPUTS")
-          for path in inputs:
-              if not git_tree(path):
-                  raise SystemExit(f"Rust result input is not tracked: {path}")
-          outputs = [str(root / "coverage/lcov.info"), *paths("RUST_EXTRA_CI_ARTIFACTS")]
-          tools = [subprocess.check_output(cmd, text=True).strip() for cmd in (
-              ["rustc", "-Vv"], ["cargo", "-V"], ["cargo", "llvm-cov", "--version"]
-          )]
-          release = os.environ["BUILD_RELEASE"] == "true"
-          if release:
-              lambdas = json.loads(os.environ["RUST_LAMBDAS"])
-              outputs += [str(root / "target/lambda" / name / "bootstrap") for name in lambdas]
-              outputs += [f"{binary['image']}/dist/{binary['bin']}" for binary in json.loads(os.environ["RUST_BINARIES"])]
-              if lambdas:
-                  tools.extend(version(package) for package in ("cargo-lambda", "ziglang"))
-          runner_image = os.environ.get("ImageVersion") or os.environ["GITHUB_RUN_ID"]
-          signature = json.dumps([
-              os.environ["RUNNER_OS"], os.environ["RUNNER_ARCH"], runner_image,
-              release, tools, outputs, os.environ["RUST_EXTRA_CI_COMMANDS"]
-          ])
-          digest = hashlib.sha256(signature.encode() + b"\0" + git_tree("platform.yml", *inputs)).hexdigest()
-          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
-              print(f"digest={digest}", file=out)
-              print("paths<<OUTPUTS", *outputs, "OUTPUTS", sep="\n", file=out)
-          PY
-
-      # Only complete results are shared across commits. This key has no prefix fallback.
-      - name: Reuse Rust results
-        id: rust-results
-        if: steps.rust-result-key.outputs.digest != ''
-        uses: actions/cache@v4
-        with:
-          path: ${{ steps.rust-result-key.outputs.paths }}
-          key: rust-results-v1-${{ steps.rust-result-key.outputs.digest }}
-
-      - name: Restore Rust caches
-        if: steps.config.outputs.has_rust == 'true' && steps.rust-results.outputs.cache-hit != 'true'
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            **/target
-            **/target-clippy
-            **/target-cov
-            **/target-lambda
-          key: rust-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
-          restore-keys: |
-            rust-${{ hashFiles('**/Cargo.lock') }}-
-            rust-
-
-      - name: Lint rustfmt
-        if: steps.config.outputs.has_rust == 'true'
-        working-directory: ${{ steps.config.outputs.rust_dir }}
-        run: cargo fmt -- --check
-
-      - name: Lint clippy
-        if: steps.config.outputs.has_rust == 'true' && steps.rust-results.outputs.cache-hit != 'true'
-        working-directory: ${{ steps.config.outputs.rust_dir }}
-        run: CARGO_TARGET_DIR=target-clippy cargo clippy --release -- -D warnings -W clippy::cognitive_complexity
-
-      - name: Check Rust Lambda telemetry adoption
-        if: steps.config.outputs.has_rust == 'true' && steps.config.outputs.rust_telemetry_adoption == 'true'
-        run: |
-          set -euo pipefail
-          cargo install --git https://github.com/chris-arsenault/ahara-infra.git ahara-lambda-telemetry --bin ahara-telemetry-adoption-check --locked --force
-          ahara-telemetry-adoption-check "${{ steps.config.outputs.rust_dir }}"
-
-      - name: Lint shared Rust crates
-        if: steps.config.outputs.has_rust == 'true' && steps.config.outputs.has_rust_shared_crates == 'true'
-        working-directory: ${{ steps.config.outputs.rust_shared_crates_dir }}
-        run: cargo clippy --workspace -- -D warnings
-
-      - name: Format shared Rust crates
-        if: steps.config.outputs.has_rust == 'true' && steps.config.outputs.has_rust_shared_crates == 'true'
-        working-directory: ${{ steps.config.outputs.rust_shared_crates_dir }}
-        run: cargo fmt --check
-
-      - name: Test shared Rust crates
-        if: steps.config.outputs.has_rust == 'true' && steps.config.outputs.has_rust_shared_crates == 'true'
-        working-directory: ${{ steps.config.outputs.rust_shared_crates_dir }}
-        run: cargo test --workspace
-
-      - name: Run extra Rust CI commands
-        if: steps.config.outputs.has_rust == 'true' && inputs.rust_extra_ci_commands != '' && steps.rust-results.outputs.cache-hit != 'true'
-        env:
-          RUST_EXTRA_CI_COMMANDS: ${{ inputs.rust_extra_ci_commands }}
-        run: |
-          set -euo pipefail
-          tmp_script="$(mktemp)"
-          trap 'rm -f "$tmp_script"' EXIT
-          printf '%s\n' "$RUST_EXTRA_CI_COMMANDS" > "$tmp_script"
-          bash -euo pipefail "$tmp_script"
-
-      - name: Test rust
-        if: steps.config.outputs.has_rust == 'true' && steps.rust-results.outputs.cache-hit != 'true'
-        working-directory: ${{ steps.config.outputs.rust_dir }}
-        run: |
-          mkdir -p coverage
-          CARGO_TARGET_DIR=target-cov cargo llvm-cov --release --lib --lcov --output-path coverage/lcov.info
-
-      # ── TypeScript ──────────────────────────────────────────
-
-      - uses: actions/setup-node@v6
-        if: steps.config.outputs.has_typescript == 'true'
-        with:
-          node-version: "24"
-
-      - name: Install pnpm
-        if: steps.config.outputs.has_typescript == 'true'
-        run: corepack enable && corepack prepare pnpm@10.29.3 --activate
-
-      - name: Restore pnpm cache
-        if: steps.config.outputs.has_typescript == 'true'
-        uses: actions/cache/restore@v4
-        with:
-          path: ~/.local/share/pnpm/store/v10
-          key: pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}-${{ github.sha }}
-          restore-keys: |
-            pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}-
-            pnpm-
-
-      - name: Install frontend deps
-        if: steps.config.outputs.has_typescript == 'true'
-        working-directory: ${{ steps.config.outputs.typescript_dir }}
-        run: pnpm install --frozen-lockfile
-
-      - name: Lint eslint
-        if: steps.config.outputs.has_typescript == 'true'
-        working-directory: ${{ steps.config.outputs.typescript_dir }}
-        run: pnpm exec eslint .
-
-      - name: Lint typecheck
-        if: steps.config.outputs.has_typescript == 'true'
-        working-directory: ${{ steps.config.outputs.typescript_dir }}
-        run: pnpm exec tsc --noEmit
-
+      - name: Lint frontend
+        if: matrix.task == 'frontend'
+        uses: chris-arsenault/ahara/.github/actions/ci-frontend@main
       - name: Test frontend
-        if: steps.config.outputs.has_typescript == 'true'
-        working-directory: ${{ steps.config.outputs.typescript_dir }}
+        if: matrix.task == 'frontend'
+        working-directory: ${{ fromJSON(env.CONFIG).typescript_dir }}
         run: |
           if pnpm exec vitest --help > /dev/null 2>&1; then
             mkdir -p coverage
             pnpm exec vitest run --coverage --reporter=default --reporter=junit --outputFile=coverage/junit.xml
           fi
+      - name: Build frontend
+        if: matrix.task == 'frontend' && matrix.publish
+        working-directory: ${{ fromJSON(env.CONFIG).typescript_dir }}
+        run: pnpm run build
 
-      - name: Save pnpm cache
-        if: steps.config.outputs.has_typescript == 'true' && always()
-        uses: actions/cache/save@v4
+      - name: Test browser
+        if: matrix.engine
+        uses: chris-arsenault/ahara/.github/actions/browser-tests@main
         with:
-          path: ~/.local/share/pnpm/store/v10
-          key: pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}-${{ github.sha }}
-
-      # ── Android ────────────────────────────────────────────
-
-      - &setup-java
-        uses: actions/setup-java@v4
-        if: steps.config.outputs.has_android == 'true'
+          config: ${{ toJSON(fromJSON(env.CONFIG).browser) }}
+          engine: ${{ matrix.engine }}
+      - name: Upload browser artifacts
+        if: always() && matrix.engine
+        uses: actions/upload-artifact@v4
         with:
-          distribution: temurin
-          java-version: "17"
+          name: ahara-${{ matrix.task }}
+          path: ${{ fromJSON(env.CONFIG).browser.artifact_paths }}
+          if-no-files-found: ignore
+          retention-days: 7
+          overwrite: true
 
-      - &setup-android
-        uses: android-actions/setup-android@v3
-        if: steps.config.outputs.has_android == 'true'
-        with:
-          # cmdline-tools 16 no longer offers the legacy 'tools' package
-          # that the action installs by default.
-          packages: platform-tools
-
-      - &install-gradle
-        name: Install Gradle
-        if: steps.config.outputs.has_android == 'true'
-        run: |
-          set -euo pipefail
-          curl -fsSL -o /tmp/gradle.zip https://services.gradle.org/distributions/gradle-8.9-bin.zip
-          unzip -q /tmp/gradle.zip -d /tmp
-          echo "/tmp/gradle-8.9/bin" >> "$GITHUB_PATH"
-
+      - name: Test Nix
+        if: matrix.task == 'nix'
+        uses: chris-arsenault/ahara/.github/actions/ci-nix@main
       - name: Build Android
-        if: steps.config.outputs.has_android == 'true'
-        working-directory: ${{ steps.config.outputs.android_dir }}
-        run: gradle --no-daemon ${{ steps.config.outputs.android_gradle_task }}
-
-      # ── Python ──────────────────────────────────────────────
-
-      - uses: actions/setup-python@v6
-        if: steps.config.outputs.has_python == 'true'
-        with:
-          python-version: "3.12"
-
-      - name: Install uv
-        if: steps.config.outputs.has_python == 'true'
-        run: pip install uv
-
-      - name: Install backend deps
-        if: steps.config.outputs.has_python == 'true'
-        working-directory: ${{ steps.config.outputs.python_dir }}
-        run: uv sync --extra dev
-
-      - name: Lint backend
-        if: steps.config.outputs.has_python == 'true'
-        working-directory: ${{ steps.config.outputs.python_dir }}
-        run: uv run --extra dev ruff check "${{ steps.config.outputs.python_source_dir }}"
-
-      - name: Lint format backend
-        if: steps.config.outputs.has_python == 'true'
-        working-directory: ${{ steps.config.outputs.python_dir }}
-        run: uv run --extra dev ruff format --check "${{ steps.config.outputs.python_source_dir }}"
-
-      # ── Terraform ───────────────────────────────────────────
-
-      - &setup-terraform
-        uses: hashicorp/setup-terraform@v4
-        if: steps.config.outputs.has_terraform == 'true'
-
+        if: matrix.task == 'android'
+        uses: chris-arsenault/ahara/.github/actions/ci-android@main
+      - name: Lint Python
+        if: matrix.task == 'python'
+        uses: chris-arsenault/ahara/.github/actions/ci-python@main
+      - uses: hashicorp/setup-terraform@v4
+        if: matrix.task == 'terraform'
       - name: Lint terraform
-        if: steps.config.outputs.has_terraform == 'true'
+        if: matrix.task == 'terraform'
         run: terraform fmt -check -recursive infrastructure/terraform/
-
-      # ── Vendor Compose ─────────────────────────────────────
-
       - name: Lint vendor config
-        if: steps.config.outputs.has_vendor == 'true'
+        if: matrix.task == 'vendor'
         run: |
           set -euo pipefail
           env_args=()
-          if [ -f .env.example ]; then
-            env_args=(--env-file .env.example)
-          fi
-          COMPOSE_PATHS='${{ steps.config.outputs.truenas_compose_check_paths }}'
-          echo "${COMPOSE_PATHS}" | python3 -c 'import json, sys; [print(path) for path in json.load(sys.stdin)]' | while read -r compose_path; do
-            docker compose "${env_args[@]}" -f "${compose_path}" config >/dev/null
+          if [ -f .env.example ]; then env_args=(--env-file .env.example); fi
+          jq -r '.compose_checks[]' <<< "$CONFIG" | while read -r file; do
+            docker compose "${env_args[@]}" -f "$file" config >/dev/null
           done
 
-      # ── Nix ─────────────────────────────────────────────────
-      # Repos ship a ci/Dockerfile.check that runs flake checks inside the
-      # nixos/nix image, so runners need docker only — no nix installer.
-      # VM tests must be written single-machine and KVM-free (sulion style)
-      # so they complete under TCG emulation on hosted runners.
-      # Both builds use the cacheonly output: only the RUN result matters.
-      # Docker 29 (Ubuntu 26.04 runners) stores an exported image as both a
-      # compressed and an unpacked copy, and exporting the multi-GB nix store
-      # layer fills the runner disk (actions/runner-images#15233).
+      - name: Package deploy artifacts
+        if: matrix.publish
+        uses: chris-arsenault/ahara/.github/actions/ci-product@main
 
-      - name: Lint nix flake
-        if: steps.config.outputs.has_nix == 'true'
-        run: docker build --target evaluate --output type=cacheonly -f ci/Dockerfile.check .
-
-      # The VM test is the runner's heaviest disk and memory consumer. Record
-      # both around the build, and on failure prune the build cache so the
-      # runner can still run the always() steps and upload this log.
-      - name: Test nix VM
-        if: steps.config.outputs.has_nix == 'true'
-        run: |
-          report_resources() {
-            echo "── runner resources: $1"
-            df -h / "${RUNNER_TEMP}"
-            free -m
-            docker system df || echo "docker system df failed"
-          }
-          report_resources "before VM test"
-          ( while sleep 60; do
-              echo "── $(date -u +%T) avail on /: $(df -h --output=avail / | tail -1 | tr -d ' '), mem available: $(free -m | awk '/^Mem:/{print $7}') MiB"
-            done ) &
-          sampler=$!
-          status=0
-          docker build --target test --output type=cacheonly -f ci/Dockerfile.check . || status=$?
-          kill "${sampler}"
-          report_resources "after VM test (exit ${status})"
-          if [ "${status}" -ne 0 ]; then
-            echo "Pruning the docker build cache so the runner can upload this log"
-            docker builder prune --all --force >/dev/null || echo "docker builder prune failed"
-            report_resources "after prune"
-          fi
-          exit "${status}"
-
-      # ── Engineering quality report ─────────────────────────
-
-      - name: Analyze maintainability with Qlty
-        if: always()
-        uses: chris-arsenault/ahara/.github/actions/collect-engineering-report@main
-        continue-on-error: true
-
-      - name: Upload engineering report inputs
-        if: always()
+      - name: Upload test evidence
+        if: always() && (matrix.rust || matrix.task == 'frontend' || matrix.task == 'android' || matrix.task == 'python')
         uses: actions/upload-artifact@v4
         with:
-          name: engineering-report-${{ github.run_id }}
-          include-hidden-files: true
+          name: engineering-report-${{ matrix.task }}
           if-no-files-found: ignore
           retention-days: 7
+          overwrite: true
           path: |
-            .ahara-ci-report/
             **/coverage/lcov.info
             **/coverage/junit.xml
             **/test-results/**/*.xml
 
-      # ── AWS deployment credentials ─────────────────────────
+  deploy:
+    needs: [plan, ci]
+    if: >-
+      ${{ !cancelled() && needs.plan.result == 'success' && needs.ci.result == 'success' &&
+          inputs.deploy && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    concurrency:
+      group: ${{ format('{0}-deploy', github.event.repository.name) }}
+      cancel-in-progress: false
+      queue: max
+    env:
+      CONFIG: ${{ needs.plan.outputs.config }}
+      PRODUCTS: ${{ needs.plan.outputs.products }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Download deploy artifacts
+        if: env.PRODUCTS != '[]'
+        uses: actions/download-artifact@v5
+        with:
+          pattern: ahara-product-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/products
+      - name: Restore deploy artifacts
+        run: |
+          set -euo pipefail
+          jq -r '.[]' <<< "$PRODUCTS" | while read -r task; do
+            tar -xf "$RUNNER_TEMP/products/$task.tar"
+          done
+          jq -r '.deploy_files[]' <<< "$CONFIG" | while read -r file; do
+            test -e "$file" || { echo "::error::Missing deploy artifact $file"; exit 1; }
+          done
 
-      - &deploy-credentials
-        uses: aws-actions/configure-aws-credentials@v6
-        if: inputs.deploy_artifacts == '' || env.DEPLOY_WRITES == 'true'
+      - name: Check that this build is still current
+        run: |
+          set -euo pipefail
+          current=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
+          if [ "$current" = "$GITHUB_SHA" ]; then
+            echo "DEPLOY_WRITES=true" >> "$GITHUB_ENV"
+          else
+            echo "A newer commit superseded this build before deployment." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: aws-actions/configure-aws-credentials@v6
+        if: env.DEPLOY_WRITES == 'true'
         with:
           role-to-assume: ${{ secrets.OIDC_ROLE }}
           role-session-name: GitHubActions-${{ github.run_id }}
           aws-region: us-east-1
 
-      # ── Deploy (main only) ─────────────────────────────────
-
-      - name: Build Rust lambdas
-        if: inputs.deploy && github.ref == 'refs/heads/main' && steps.config.outputs.has_rust_lambdas == 'true' && steps.rust-results.outputs.cache-hit != 'true'
-        working-directory: ${{ steps.config.outputs.rust_dir }}
-        env:
-          RUST_LAMBDAS: ${{ steps.config.outputs.rust_lambdas }}
-        run: |
-          set -euo pipefail
-          bin_args=()
-          while IFS= read -r bin; do bin_args+=(--bin "$bin"); done < <(
-            python3 -c 'import json, os; print(*json.loads(os.environ["RUST_LAMBDAS"]), sep="\n")'
-          )
-          test "${#bin_args[@]}" -gt 0
-          # Earlier runs cached target/lambda as a symlink. Use regular output files for the handoff.
-          if [ -L target/lambda ]; then rm target/lambda; fi
-          CARGO_TARGET_DIR=target-lambda cargo lambda build --release --lambda-dir "$PWD/target/lambda" "${bin_args[@]}"
-
-      - name: Build Rust binaries
-        if: inputs.deploy && github.ref == 'refs/heads/main' && steps.config.outputs.has_rust_binaries == 'true' && steps.rust-results.outputs.cache-hit != 'true'
-        run: |
-          set -euo pipefail
-          RUST_DIR="${{ steps.config.outputs.rust_dir }}"
-          BINARIES_JSON='${{ steps.config.outputs.rust_binaries }}'
-          # Build only the declared bins (selective, avoids extra workspace members)
-          BIN_ARGS=$(echo "$BINARIES_JSON" | python3 -c "import sys,json; print(' '.join(f'--bin {b[\"bin\"]}' for b in json.load(sys.stdin)))")
-          (cd "$RUST_DIR" && cargo build --release $BIN_ARGS)
-          # Copy each built binary into <image>/dist/<bin>
-          echo "$BINARIES_JSON" | python3 -c "
-          import sys, json, shutil, os
-          for entry in json.load(sys.stdin):
-              bin_name, image = entry['bin'], entry['image']
-              src = os.path.join('$RUST_DIR', 'target', 'release', bin_name)
-              dst_dir = os.path.join(image, 'dist')
-              os.makedirs(dst_dir, exist_ok=True)
-              shutil.copy2(src, os.path.join(dst_dir, bin_name))
-              print(f'copied {src} -> {dst_dir}/{bin_name}')
-          "
-
-      - name: Build frontend
-        if: inputs.deploy && github.ref == 'refs/heads/main' && steps.config.outputs.has_typescript == 'true'
-        working-directory: ${{ steps.config.outputs.typescript_dir }}
-        run: pnpm run build
-
-      - name: Verify Rust result files
-        if: steps.rust-result-key.outputs.digest != ''
-        env:
-          RUST_RESULT_PATHS: ${{ steps.rust-result-key.outputs.paths }}
-        run: |
-          while IFS= read -r path; do
-            if [ ! -e "$path" ]; then
-              echo "::error::Missing Rust result: $path"
-              exit 1
-            fi
-          done <<< "$RUST_RESULT_PATHS"
-
-      - name: Save Rust caches
-        if: always() && steps.config.outputs.has_rust == 'true' && steps.rust-results.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            **/target
-            **/target-clippy
-            **/target-cov
-            **/target-lambda
-          key: rust-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
-
-      - &publish-fdroid
-        name: Publish to shared F-Droid repo
-        if: env.DEPLOY_WRITES == 'true' && steps.config.outputs.has_fdroid == 'true'
-        working-directory: ${{ steps.config.outputs.android_dir }}
-        env:
-          FDROID_REPO_NAME: ${{ steps.config.outputs.fdroid_repo_name }}
-          FDROID_REPO_DESCRIPTION: ${{ steps.config.outputs.fdroid_repo_description }}
-          FDROID_HOSTNAME: ${{ steps.config.outputs.fdroid_hostname }}
-          FDROID_APP_ID: ${{ steps.config.outputs.fdroid_app_id }}
-          FDROID_APK_GLOB: ${{ steps.config.outputs.fdroid_apk_glob }}
-          FDROID_METADATA_PATH: ${{ steps.config.outputs.fdroid_metadata_path }}
-        run: |
-          set -euo pipefail
-          python3 -m pip install --user fdroidserver
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          export PATH="$HOME/.local/bin:$PATH"
-
-          REPO_BUCKET="$(aws ssm get-parameter --name /ahara/fdroid/repo-bucket --query Parameter.Value --output text)"
-          KEY_BUCKET="$(aws ssm get-parameter --name /ahara/fdroid/signing-bucket --query Parameter.Value --output text)"
-          DISTRIBUTION_ID="$(aws ssm get-parameter --name /ahara/fdroid/distribution-id --query Parameter.Value --output text)"
-
-          # Build an UNSIGNED release APK. fdroid publish signs it with a
-          # per-app key managed inside the shared repo keystore.
-          gradle --no-daemon assembleRelease
-          shopt -s nullglob
-          apks=( $FDROID_APK_GLOB )
-          if [ "${#apks[@]}" -ne 1 ]; then
-            echo "::error::Expected exactly one APK matching ${FDROID_APK_GLOB}, found ${#apks[@]}"
-            exit 1
-          fi
-          APK="$(pwd)/${apks[0]}"
-          METADATA="$(pwd)/${FDROID_METADATA_PATH}"
-          if [ ! -f "$METADATA" ]; then
-            echo "::error::Missing F-Droid metadata: ${FDROID_METADATA_PATH}"
-            exit 1
-          fi
-
-          # fdroid working directory. The keystore (repo key + per-app keys),
-          # config, and metadata are the source of truth and live in the private
-          # signing bucket. The published repo/ (every app's signed APKs) lives
-          # in the public repo bucket; we pull all of it so the index rebuild
-          # covers the entire bucket, not just this app.
-          WORK="$(mktemp -d)"
-          trap 'rm -rf "$WORK"' EXIT
-          mkdir -p "$WORK/repo" "$WORK/unsigned" "$WORK/metadata"
-          aws s3 sync "s3://${KEY_BUCKET}/workdir/" "$WORK/" --exclude 'repo/*'
-          aws s3 sync "s3://${REPO_BUCKET}/repo/" "$WORK/repo/"
-
-          cd "$WORK"
-
-          # Bootstrap the repo keystore/config on first ever run.
-          if [ ! -f keystore.p12 ]; then
-            rm -f config.yml
-            fdroid init --keystore keystore.p12
-          fi
-
-          # Assert repo identity every run (idempotent).
-          python3 - "$FDROID_HOSTNAME" "$FDROID_REPO_NAME" "$FDROID_REPO_DESCRIPTION" <<'PY'
-          import sys, yaml
-          host, name, desc = sys.argv[1:4]
-          with open("config.yml") as f:
-              cfg = yaml.safe_load(f) or {}
-          cfg["repo_url"] = f"https://{host}/repo"
-          cfg["repo_name"] = name
-          cfg["repo_description"] = desc
-          cfg["archive_older"] = 0
-          # Keep the keystore path relative to the fdroid workdir. `fdroid init`
-          # bakes an absolute path from the bootstrap runner's mktemp dir, which
-          # is gone on every later run; normalizing here makes it portable.
-          cfg["keystore"] = "keystore.p12"
-          with open("config.yml", "w") as f:
-              yaml.safe_dump(cfg, f, default_flow_style=False, sort_keys=False)
-          PY
-
-          cp "$METADATA" "metadata/${FDROID_APP_ID}.yml"
-
-          # Stage this app's unsigned APK for signing. Read the versionCode from
-          # the APK so concurrent apps never collide on filename.
-          AAPT="$(ls "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -1 || true)"
-          VERCODE="$([ -n "$AAPT" ] && "$AAPT" dump badging "$APK" | sed -n "s/.*versionCode='\([0-9][0-9]*\)'.*/\1/p" | head -1 || true)"
-          VERCODE="${VERCODE:-$GITHUB_RUN_NUMBER}"
-          APK_NAME="${FDROID_APP_ID}_${VERCODE}.apk"
-          rm -f "repo/${APK_NAME}" "repo/${APK_NAME}.idsig"
-          cp "$APK" "unsigned/${APK_NAME}"
-
-          # Sign this app (per-app key) then rebuild+sign the whole index.
-          fdroid publish
-          fdroid update --create-metadata
-
-          # Persist source-of-truth state privately, publish repo/ publicly.
-          aws s3 sync "$WORK/" "s3://${KEY_BUCKET}/workdir/" \
-            --exclude 'repo/*' --exclude 'tmp/*' --delete
-          aws s3 sync "$WORK/repo/" "s3://${REPO_BUCKET}/repo/" \
-            --delete --cache-control "public,max-age=300"
-          aws cloudfront create-invalidation \
-            --distribution-id "$DISTRIBUTION_ID" --paths "/repo/*" >/dev/null
-          echo "Published ${FDROID_APP_ID} to https://${FDROID_HOSTNAME}/repo"
-
-      - name: Build Lambda (Python)
-        if: inputs.deploy && github.ref == 'refs/heads/main' && steps.config.outputs.has_python == 'true'
-        run: bash scripts/build-lambda.sh
-
-      - name: Package deploy artifacts
-        if: inputs.deploy && github.ref == 'refs/heads/main' && inputs.deploy_artifacts != ''
-        env:
-          DEPLOY_ARTIFACTS: ${{ inputs.deploy_artifacts }}
-        run: |
-          set -euo pipefail
-          files=()
-          while IFS= read -r path; do
-            if [ -z "$path" ]; then continue; fi
-            case "/$path/" in
-              *//*|*/../*|*/./*|*/.git/*) echo "::error::Invalid deploy artifact path: $path"; exit 1 ;;
-            esac
-            files+=("$path")
-          done <<< "$DEPLOY_ARTIFACTS"
-          test "${#files[@]}" -gt 0
-          tar -cf "$RUNNER_TEMP/deploy-build.tar" -- "${files[@]}"
-
-      - name: Upload deploy artifacts
-        if: inputs.deploy && github.ref == 'refs/heads/main' && inputs.deploy_artifacts != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: deploy-build-${{ github.run_id }}
-          path: ${{ runner.temp }}/deploy-build.tar
-          if-no-files-found: error
-          retention-days: 7
-          compression-level: 1
-          overwrite: true
-
-      - &run-migrations
+      - name: Deploy F-Droid
+        if: env.DEPLOY_WRITES == 'true' && fromJSON(env.CONFIG).fdroid.app_id
+        uses: chris-arsenault/ahara/.github/actions/publish-fdroid@main
+      - name: Migrate database
+        if: env.DEPLOY_WRITES == 'true' && fromJSON(env.CONFIG).migrations
         uses: chris-arsenault/ahara/.github/actions/run-migrations@main
-        if: env.DEPLOY_WRITES == 'true' && steps.config.outputs.has_migrations == 'true'
         with:
-          project: ${{ steps.config.outputs.project }}
-          migrations-dir: ${{ steps.config.outputs.migrations_dir }}
-
-      - &terraform-patterns
-        name: Check out pinned Terraform patterns
-        if: env.DEPLOY_WRITES == 'true' && steps.config.outputs.has_terraform == 'true' && inputs.terraform_patterns_ref != ''
-        uses: actions/checkout@v6
-        with:
-          repository: chris-arsenault/ahara-tf-patterns
-          ref: ${{ inputs.terraform_patterns_ref }}
-          path: .ahara-tf-patterns
-          persist-credentials: false
-
-      # Providers download from their registries' hosts on every fresh runner; third-party ones
-      # come from GitHub releases, which time out often enough to fail deploys. A cache keyed on
-      # the lock file lets init reuse the exact locked packages, checked against its hashes.
-      - &restore-terraform-providers
-        name: Restore Terraform provider cache
-        id: terraform-providers
-        if: env.DEPLOY_WRITES == 'true' && steps.config.outputs.has_terraform == 'true'
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/terraform-plugin-cache
-          key: terraform-providers-${{ runner.os }}-${{ hashFiles('infrastructure/terraform/.terraform.lock.hcl') }}
-
-      - &terraform-init
-        name: Terraform init
-        if: env.DEPLOY_WRITES == 'true' && steps.config.outputs.has_terraform == 'true'
+          project: ${{ fromJSON(env.CONFIG).project }}
+          migrations-dir: ${{ fromJSON(env.CONFIG).migrations }}
+      - name: Terraform apply
+        if: env.DEPLOY_WRITES == 'true' && contains(fromJSON(env.CONFIG).stack, 'terraform')
+        uses: chris-arsenault/ahara/.github/actions/apply-terraform@main
         env:
-          STATE_BUCKET: ${{ secrets.STATE_BUCKET }}
-          TF_PLUGIN_CACHE_DIR: ${{ runner.temp }}/terraform-plugin-cache
-        run: |
-          mkdir -p "${TF_PLUGIN_CACHE_DIR}"
-          terraform -chdir=infrastructure/terraform init -reconfigure \
-            -backend-config="bucket=${STATE_BUCKET}" \
-            -backend-config="region=us-east-1" \
-            -backend-config="use_lockfile=true"
-
-      # Saved only after a successful init, so a partial download never becomes the cache.
-      - &save-terraform-providers
-        name: Save Terraform provider cache
-        if: env.DEPLOY_WRITES == 'true' && steps.config.outputs.has_terraform == 'true' && steps.terraform-providers.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: ${{ runner.temp }}/terraform-plugin-cache
-          key: ${{ steps.terraform-providers.outputs.cache-primary-key }}
-
-      - &terraform-deploy
-        name: Terraform deploy
-        if: env.DEPLOY_WRITES == 'true' && steps.config.outputs.has_terraform == 'true'
-        env:
+          TERRAFORM_PATTERNS_REF: ${{ inputs.terraform_patterns_ref }}
           TERRAFORM_VARIABLES: ${{ inputs.terraform_variables }}
-        run: |
-          python3 -c 'import json, os; from pathlib import Path; Path(os.environ["RUNNER_TEMP"], "ahara.tfvars.json").write_text(json.dumps(json.loads(os.environ["TERRAFORM_VARIABLES"])))'
-          terraform -chdir=infrastructure/terraform apply -auto-approve \
-            -var-file="${RUNNER_TEMP}/ahara.tfvars.json"
-
-      # ── TrueNAS deploy (Docker + Komodo) ────────────────────
-
-      - &setup-buildx
-        name: Set up Docker Buildx
-        if: env.DEPLOY_WRITES == 'true' && steps.config.outputs.has_truenas == 'true' && steps.config.outputs.truenas_images == 'true'
-        uses: docker/setup-buildx-action@v4
-
-      - &publish-images
-        name: Build and push Docker images
-        if: env.DEPLOY_WRITES == 'true' && steps.config.outputs.has_truenas == 'true' && steps.config.outputs.truenas_images == 'true'
-        run: |
-          set -euo pipefail
-          echo "${{ github.token }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
-
-          PROJECT="${{ steps.config.outputs.project }}"
-          SHA="${{ github.sha }}"
-          IMAGES='${{ steps.config.outputs.images }}'
-          CA_IMAGES='${{ steps.config.outputs.content_addressed_images }}'
-          CA_LIST=$(echo "${CA_IMAGES:-[]}" | python3 -c "import sys,json; print(' '.join(json.load(sys.stdin)))")
-
-          build_and_push() {
-            local context="$1"
-            local tag="$2"
-            local latest_tag="$3"
-            local cache_tag="$4"
-            local content_tag="${5:-}"
-
-            local extra_tags=()
-            if [ -n "$content_tag" ]; then
-              extra_tags+=(--tag "$content_tag")
-            fi
-            echo "Building ${tag} from ${context}"
-            docker buildx build \
-              --push \
-              --tag "$tag" \
-              --tag "$latest_tag" \
-              "${extra_tags[@]}" \
-              --cache-from "type=registry,ref=${cache_tag}" \
-              --cache-to "type=registry,ref=${cache_tag},mode=max" \
-              "$context"
-          }
-
-          if [ -n "$IMAGES" ] && [ "$IMAGES" != "null" ]; then
-            # Multi-image: one per component
-            for COMPONENT in $(echo "$IMAGES" | python3 -c "import sys,json; [print(c) for c in json.load(sys.stdin)]"); do
-              TAG="ghcr.io/chris-arsenault/${PROJECT}/${COMPONENT}:${SHA}"
-              TAG_LATEST="ghcr.io/chris-arsenault/${PROJECT}/${COMPONENT}:latest"
-              CACHE_TAG="ghcr.io/chris-arsenault/${PROJECT}/${COMPONENT}:buildcache"
-              case " ${CA_LIST} " in
-                *" ${COMPONENT} "*)
-                  # Content-addressed: the tag is the git tree hash of the
-                  # component directory. Same tree → the image already exists;
-                  # re-point :sha and :latest at it without building.
-                  TREE=$(git rev-parse "HEAD:${COMPONENT}")
-                  TAG_CONTENT="ghcr.io/chris-arsenault/${PROJECT}/${COMPONENT}:t-${TREE}"
-                  if docker manifest inspect "$TAG_CONTENT" >/dev/null 2>&1; then
-                    echo "Content unchanged for ${COMPONENT} (tree ${TREE}); retagging ${TAG}"
-                    docker buildx imagetools create -t "$TAG" -t "$TAG_LATEST" "$TAG_CONTENT"
-                  else
-                    build_and_push "${COMPONENT}/" "$TAG" "$TAG_LATEST" "$CACHE_TAG" "$TAG_CONTENT"
-                  fi
-                  ;;
-                *)
-                  build_and_push "${COMPONENT}/" "$TAG" "$TAG_LATEST" "$CACHE_TAG"
-                  ;;
-              esac
-            done
-          else
-            # Single image from root
-            TAG="ghcr.io/chris-arsenault/${PROJECT}:${SHA}"
-            TAG_LATEST="ghcr.io/chris-arsenault/${PROJECT}:latest"
-            CACHE_TAG="ghcr.io/chris-arsenault/${PROJECT}:buildcache"
-            build_and_push "." "$TAG" "$TAG_LATEST" "$CACHE_TAG"
-          fi
-
-      - &truenas-secrets
-        name: Read TrueNAS secrets
-        if: env.DEPLOY_WRITES == 'true' && steps.config.outputs.has_truenas == 'true'
+          STATE_BUCKET: ${{ secrets.STATE_BUCKET }}
+      - name: Build and push Docker images
+        if: env.DEPLOY_WRITES == 'true' && fromJSON(env.CONFIG).truenas && fromJSON(env.CONFIG).truenas_images
+        uses: chris-arsenault/ahara/.github/actions/publish-images@main
+      - name: Read TrueNAS secrets
+        if: env.DEPLOY_WRITES == 'true' && fromJSON(env.CONFIG).truenas
         id: truenas_secrets
         run: |
           set -euo pipefail
@@ -1023,102 +265,60 @@ jobs:
               f.write(f"secrets<<EOF\n{lines}\nEOF\n")
           PYEOF
         shell: bash
-
-      - &deploy-truenas
+      - name: Deploy TrueNAS
+        if: env.DEPLOY_WRITES == 'true' && fromJSON(env.CONFIG).truenas
         uses: chris-arsenault/ahara/.github/actions/deploy-truenas@main
-        if: env.DEPLOY_WRITES == 'true' && steps.config.outputs.has_truenas == 'true'
         with:
-          stack-name: ${{ steps.config.outputs.project }}
+          stack-name: ${{ fromJSON(env.CONFIG).project }}
           repo: ${{ github.repository }}
-          compose-path: ${{ steps.config.outputs.truenas_compose_path }}
-          image-tag: ${{ steps.config.outputs.truenas_images == 'true' && github.sha || '' }}
+          compose-path: ${{ fromJSON(env.CONFIG).truenas_compose_path }}
+          image-tag: ${{ fromJSON(env.CONFIG).truenas_images && github.sha || '' }}
           secrets: ${{ steps.truenas_secrets.outputs.secrets }}
-          roles-anywhere: ${{ steps.config.outputs.truenas_roles_anywhere }}
-
-      # ── Grafana dashboard deploy ───────────────────────────
-
-      # Dashboards are a view of a service, not the service. A Grafana that is
-      # down or restarting must not fail the deploy of the thing being
-      # observed: the run reports the failure and everything else still lands,
-      # and the next deploy re-applies the dashboards.
-      - &deploy-dashboards
+          roles-anywhere: ${{ toJSON(fromJSON(env.CONFIG).roles) }}
+      - name: Deploy dashboards
+        if: env.DEPLOY_WRITES == 'true' && fromJSON(env.CONFIG).dashboards.path
         uses: chris-arsenault/ahara/.github/actions/deploy-grafana-dashboards@main
         continue-on-error: true
-        if: env.DEPLOY_WRITES == 'true' && steps.config.outputs.has_grafana_dashboards == 'true'
         with:
-          project: ${{ steps.config.outputs.project }}
-          dashboards-path: ${{ steps.config.outputs.dashboard_path }}
-          folder-uid: ${{ steps.config.outputs.dashboard_folder_uid }}
-          folder-title: ${{ steps.config.outputs.dashboard_folder_title }}
-          prune: ${{ steps.config.outputs.dashboard_prune }}
+          project: ${{ fromJSON(env.CONFIG).project }}
+          dashboards-path: ${{ fromJSON(env.CONFIG).dashboards.path }}
+          folder-uid: ${{ fromJSON(env.CONFIG).dashboards.folder_uid }}
+          folder-title: ${{ fromJSON(env.CONFIG).dashboards.folder_title }}
+          prune: ${{ fromJSON(env.CONFIG).dashboards.prune }}
 
-  deploy:
-    needs: [browser-config, ci]
-    # CI has already checked the browser result, including an explicitly skipped matrix.
-    if: >-
-      ${{ !cancelled() && needs.ci.result == 'success' && inputs.deploy &&
-          github.ref == 'refs/heads/main' && inputs.deploy_artifacts != '' }}
+  quality:
     runs-on: ubuntu-latest
-    concurrency:
-      group: ${{ format('{0}-deploy', github.event.repository.name) }}
-      cancel-in-progress: false
-      # Parallel builds can finish out of order. Keep pending deploys until the branch check runs.
-      queue: max
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v6
         with:
-          fetch-depth: 0
-
-      - name: Check that this build is still current
-        run: |
-          set -euo pipefail
-          current=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
-          if [ "$current" = "$GITHUB_SHA" ]; then
-            echo "DEPLOY_WRITES=true" >> "$GITHUB_ENV"
-          else
-            echo "A newer commit superseded this build before deployment."
-          fi
-
-      - *platform-config
-      - name: Download deploy artifacts
-        if: env.DEPLOY_WRITES == 'true'
-        uses: actions/download-artifact@v5
+          persist-credentials: false
+      - name: Analyze maintainability with Qlty
+        uses: chris-arsenault/ahara/.github/actions/collect-engineering-report@main
+        continue-on-error: true
+      - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: deploy-build-${{ github.run_id }}
-          path: ${{ runner.temp }}/deploy-build
-
-      - name: Restore deploy artifacts
-        if: env.DEPLOY_WRITES == 'true'
-        run: tar -xf "$RUNNER_TEMP/deploy-build/deploy-build.tar"
-
-      - *setup-terraform
-      - *setup-java
-      - *setup-android
-      - *install-gradle
-      - *deploy-credentials
-      - *publish-fdroid
-      - *run-migrations
-      - *terraform-patterns
-      - *restore-terraform-providers
-      - *terraform-init
-      - *save-terraform-providers
-      - *terraform-deploy
-      - *setup-buildx
-      - *publish-images
-      - *truenas-secrets
-      - *deploy-truenas
-      - *deploy-dashboards
+          name: engineering-report-quality
+          path: .ahara-ci-report/
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+          overwrite: true
 
   report:
     if: always()
-    needs: [browser-config, browser, ci, deploy]
+    needs: [plan, ci, deploy, quality]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v5
         continue-on-error: true
         with:
-          name: engineering-report-${{ github.run_id }}
+          pattern: engineering-report-*
           path: .engineering-report
       - uses: aws-actions/configure-aws-credentials@v6
         with:

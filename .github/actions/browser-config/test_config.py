@@ -1,5 +1,4 @@
 import importlib.util
-import itertools
 import json
 import os
 import subprocess
@@ -33,8 +32,9 @@ class BrowserConfigTests(unittest.TestCase):
         package.write_text(json.dumps({"scripts": scripts or {}}))
 
     def test_existing_non_browser_callers_skip_without_dependency_install(self):
-        self.project(scripts={"test": "vitest run"})
+        self.project(scripts={"test": "vitest run"}, directory="apps/web")
         self.assertFalse(CONFIG.detect(self.root)["enabled"])
+        self.assertEqual(CONFIG.detect(self.root)["directory"], "apps/web")
         (self.root / "platform.yml").write_text("stack: [rust, terraform]\n")
         self.assertFalse(CONFIG.detect(self.root)["enabled"])
 
@@ -154,107 +154,6 @@ class BrowserConfigTests(unittest.TestCase):
         self.project({"stack": ["typescript"], "typescript_dir": "../other"})
         with self.assertRaisesRegex(ValueError, "within the repository"):
             CONFIG.detect(self.root)
-
-
-class DeploymentGateTests(unittest.TestCase):
-    def test_ci_uses_the_same_package_as_browser_discovery(self):
-        workflow = yaml.safe_load(
-            (Path(__file__).parents[2] / "workflows/ci.yml").read_text()
-        )
-        step = next(
-            s for s in workflow["jobs"]["ci"]["steps"] if s.get("id") == "config"
-        )
-        script = step["run"].split("python3 << 'PYEOF'\n", 1)[1].rsplit("\nPYEOF", 1)[0]
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            (root / "platform.yml").write_text(
-                "project: example\nstack: [typescript]\n"
-            )
-            package = root / "backend-ui/package.json"
-            package.parent.mkdir()
-            package.write_text(json.dumps({"scripts": {"test:browser": "run-tests"}}))
-            config = CONFIG.detect(root)
-            output = root / "action-output"
-            subprocess.run(
-                [sys.executable, "-c", script],
-                cwd=root,
-                env={
-                    **os.environ,
-                    "GITHUB_OUTPUT": str(output),
-                    "BROWSER_CONFIG": json.dumps(config),
-                },
-                check=True,
-                capture_output=True,
-            )
-            values = dict(
-                line.split("=", 1) for line in output.read_text().splitlines()
-            )
-            self.assertEqual(values["typescript_dir"], config["directory"])
-
-    def test_only_success_or_explicit_absence_can_reach_deployment(self):
-        workflow = yaml.safe_load(
-            (Path(__file__).parents[2] / "workflows/ci.yml").read_text()
-        )
-        jobs = workflow["jobs"]
-        self.assertEqual(set(jobs["ci"]["needs"]), {"browser-config", "browser"})
-        self.assertEqual(jobs["browser"]["needs"], ["browser-config"])
-        self.assertFalse(jobs["browser"]["strategy"]["fail-fast"])
-        expression = jobs["ci"]["if"].removeprefix("${{").removesuffix("}}").strip()
-        results = ["success", "failure", "skipped", "cancelled"]
-        for enabled, detection, browser, cancelled in itertools.product(
-            ["true", "false", ""], results, results, [False, True]
-        ):
-            replacements = {
-                "needs.browser-config.outputs.enabled": repr(enabled),
-                "needs.browser-config.result": repr(detection),
-                "needs.browser.result": repr(browser),
-                "!cancelled()": repr(not cancelled),
-            }
-            evaluated = expression
-            for key, value in replacements.items():
-                evaluated = evaluated.replace(key, value)
-            evaluated = evaluated.replace("&&", "and").replace("||", "or")
-            expected = (
-                not cancelled
-                and detection == "success"
-                and (
-                    (enabled == "true" and browser == "success")
-                    or (enabled == "false" and browser == "skipped")
-                )
-            )
-            with self.subTest(
-                enabled=enabled,
-                detection=detection,
-                browser=browser,
-                cancelled=cancelled,
-            ):
-                self.assertEqual(eval(f"({evaluated})", {"__builtins__": {}}), expected)
-
-    def test_deploy_explicitly_gates_on_ci_even_when_a_browser_ancestor_was_skipped(self):
-        workflow = yaml.safe_load(
-            (Path(__file__).parents[2] / "workflows/ci.yml").read_text()
-        )
-        deploy = workflow["jobs"]["deploy"]
-        self.assertIn("ci", deploy["needs"])
-        expression = deploy["if"].removeprefix("${{").removesuffix("}}").strip()
-        for status, cancelled, enabled, ref, artifacts in itertools.product(
-            ["success", "failure", "skipped", "cancelled"], [False, True], [False, True],
-            ["refs/heads/main", "refs/pull/1/merge"], ["", "frontend/dist"],
-        ):
-            replacements = {
-                "!cancelled()": repr(not cancelled),
-                "needs.ci.result": repr(status),
-                "inputs.deploy_artifacts": repr(artifacts),
-                "inputs.deploy": repr(enabled),
-                "github.ref": repr(ref),
-            }
-            evaluated = expression
-            for key, value in replacements.items():
-                evaluated = evaluated.replace(key, value)
-            evaluated = evaluated.replace("&&", "and").replace("||", "or")
-            expected = status == "success" and not cancelled and enabled and ref == "refs/heads/main" and bool(artifacts)
-            with self.subTest(status=status, cancelled=cancelled, enabled=enabled, ref=ref, artifacts=artifacts):
-                self.assertEqual(eval(f"({evaluated})", {"__builtins__": {}}), expected)
 
 
 if __name__ == "__main__":

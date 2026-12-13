@@ -1,229 +1,411 @@
-"""Exercise the config script used by the shared workflow, without AWS calls."""
+"""Exercise the same plan, product, and deployment code as the reusable workflow."""
 
+import importlib.util
+import itertools
 import json
 import os
-import shlex
+from pathlib import Path
 import subprocess
 import tempfile
 import unittest
-from pathlib import Path
 from unittest.mock import patch
 
 import yaml
 
 
-WORKFLOW = Path(__file__).resolve().parents[1] / "workflows/ci.yml"
+ROOT = Path(__file__).resolve().parents[1]
+JOBS = yaml.safe_load((ROOT / "workflows/ci.yml").read_text())["jobs"]
 
 
-def workflow_step(job, name):
-    return next(
-        step for step in yaml.safe_load(WORKFLOW.read_text())["jobs"][job]["steps"]
-        if step.get("name") == name
+def load(path):
+    spec = importlib.util.spec_from_file_location(path.stem, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+plan = load(ROOT / "actions/ci-plan/plan.py")
+rust = load(ROOT / "actions/ci-rust/rust.py")
+product = load(ROOT / "actions/ci-product/package.py")
+browser = load(ROOT / "actions/browser-config/config.py")
+
+
+def step(job, name):
+    return next(s for s in JOBS[job]["steps"] if s.get("name") == name)
+
+
+def configure(stack, env=None, **cfg):
+    return plan.plan(
+        {"project": "sample", "stack": stack, **cfg},
+        {
+            "BROWSER_CONFIG": '{"enabled":false,"engines":[]}',
+            "BUILD_RELEASE": "true",
+            **(env or {}),
+        },
     )
 
 
-def configure(manifest, extra_env=None, cargo=False):
-    step = workflow_step("ci", "Read platform.yml")
-    script = step["run"].split("python3 << 'PYEOF'\n", 1)[1].rsplit("\nPYEOF", 1)[0]
-    with tempfile.TemporaryDirectory() as temporary:
-        root = Path(temporary)
-        (root / "platform.yml").write_text(yaml.safe_dump(manifest))
-        if cargo:
-            (root / "backend").mkdir()
-            (root / "backend/Cargo.toml").write_text("[workspace]\nmembers = []\n")
-        env = {
-            "GITHUB_OUTPUT": str(root / "outputs"),
-            "BROWSER_CONFIG": "{}",
-            "TERRAFORM_PATTERNS_REF": "",
-            "TERRAFORM_VARIABLES": "{}",
-        }
-        env.update(extra_env or {})
-        previous = Path.cwd()
-        try:
-            os.chdir(root)
-            with patch.dict(os.environ, env):
-                exec(compile(script, str(WORKFLOW), "exec"), {})
-            return dict(
-                line.split("=", 1)
-                for line in (root / "outputs").read_text().splitlines()
+def mixed(**env):
+    return configure(
+        ["rust", "typescript", "terraform"],
+        {
+            "RUST_EXTRA_CI_COMMANDS": "make wasm",
+            "RUST_EXTRA_CI_ARTIFACTS": "packages/engine/dist",
+            "RUST_RESULT_INPUTS": "crates\nMakefile",
+            **env,
+        },
+        rust_dir=".",
+        rust_artifacts={
+            "lambdas": ["api", "worker"],
+            "binaries": [{"bin": "server", "image": "atlas"}],
+        },
+        rust_result_excludes={"linux": ["Makefile"], "extra": ["crates/server.rs"]},
+    )
+
+
+class Checkout(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.addCleanup(os.chdir, Path.cwd())
+        self.root = Path(temp.name)
+        os.chdir(self.root)
+
+    def write(self, path, text="data"):
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        return path
+
+
+class Planning(Checkout):
+    def test_mixed_build_selects_one_linux_job_and_one_web_prerequisite(self):
+        result = mixed()
+        jobs = result["matrix"]["include"]
+        self.assertEqual(
+            [j["task"] for j in jobs],
+            ["rust-lint", "rust-coverage", "linux", "frontend", "terraform"],
+        )
+        self.assertEqual(
+            [j["task"] for j in jobs if j["rust"] == "extra"], ["frontend"]
+        )
+        self.assertEqual(result["products"], ["linux", "frontend"])
+        self.assertEqual(JOBS["ci"]["needs"], "plan")
+        self.assertFalse(JOBS["ci"]["strategy"]["fail-fast"])
+        self.assertEqual(JOBS["ci"]["permissions"], {"contents": "read"})
+        self.assertNotIn("quality", JOBS["deploy"]["needs"])
+        self.assertEqual(JOBS["report"]["if"], "always()")
+
+    def test_checks_only_keep_web_prerequisite(self):
+        result = mixed(BUILD_RELEASE="false")
+        self.assertFalse(result["products"])
+        self.assertEqual(
+            [j["rust"] for j in result["matrix"]["include"] if j["rust"]],
+            ["lint", "coverage", "extra"],
+        )
+
+    def test_browser_matrix_uses_same_directory_and_all_engines(self):
+        self.write("platform.yml", "project: sample\nstack: [typescript]\n")
+        self.write(
+            "backend-ui/package.json", '{"scripts":{"test:browser":"run-tests"}}'
+        )
+        detected = browser.detect(self.root)
+        result = configure(["typescript"], {"BROWSER_CONFIG": json.dumps(detected)})
+        self.assertEqual(result["config"]["typescript_dir"], "backend-ui")
+        self.assertEqual(
+            [j["engine"] for j in result["matrix"]["include"]],
+            ["", "chromium", "firefox", "webkit"],
+        )
+        with self.assertRaises(ValueError):
+            configure(
+                ["typescript"], {"BROWSER_CONFIG": '{"enabled":true,"engines":[]}'}
             )
-        finally:
-            os.chdir(previous)
+
+    def test_python_defaults_and_overrides(self):
+        self.write("backend/Cargo.toml")
+        self.write("scripts/build-lambda.sh")
+        result = configure(["python"])
+        self.assertEqual(result["config"]["python_dir"], "backend")
+        self.assertEqual(result["config"]["python_source_dir"], "src/")
+        self.assertEqual(result["products"], ["python"])
+        cfg = configure(
+            ["python", "terraform"], python_dir="tools/data", python_source_dir="."
+        )["config"]
+        self.assertEqual(
+            (cfg["python_dir"], cfg["python_source_dir"]), ("tools/data", ".")
+        )
+        Path("scripts/build-lambda.sh").unlink()
+        self.write("pyproject.toml")
+        mixed_python = configure(
+            ["python", "rust"], rust_artifacts={"lambdas": ["api"]}
+        )
+        self.assertEqual(mixed_python["config"]["python_dir"], ".")
+        self.assertEqual(mixed_python["products"], ["linux"])
+        with self.assertRaises(ValueError):
+            configure(["python"])
+
+    def test_non_building_callers(self):
+        for stack in (["nix"], ["vendor"], ["terraform"], ["nix", "terraform"]):
+            result = configure(stack)
+            self.assertEqual(result["products"], [])
+            self.assertEqual([j["task"] for j in result["matrix"]["include"]], stack)
+
+    def test_malformed_inputs(self):
+        for env in [
+            {"TERRAFORM_PATTERNS_REF": "main"},
+            {"TERRAFORM_VARIABLES": "[]"},
+            {"TERRAFORM_VARIABLES": "bad json"},
+            {"DEPLOY_ARTIFACTS": "../oops"},
+            {"RUST_RESULT_INPUTS": "/tmp"},
+        ]:
+            with self.subTest(env=env), self.assertRaises(ValueError):
+                mixed(**env)
+        for cfg in [
+            dict(stack=["other"]),
+            dict(stack=["android"]),
+            dict(stack=[]),
+            dict(
+                stack=["vendor"],
+                images=["app"],
+                content_addressed_images=["app"],
+                rust_artifacts={"binaries": [{"image": "app", "bin": "api"}]},
+            ),
+        ]:
+            with self.subTest(cfg=cfg), self.assertRaises(ValueError):
+                configure(**cfg)
+
+    def test_terraform_json_and_pinned_reference(self):
+        values = {"hostname": 'quoted"value', "enabled": False}
+        configure(
+            ["terraform"],
+            {
+                "TERRAFORM_PATTERNS_REF": "b" * 40,
+                "TERRAFORM_VARIABLES": json.dumps(values),
+            },
+        )
+        steps = yaml.safe_load(
+            (ROOT / "actions/apply-terraform/action.yml").read_text()
+        )["runs"]["steps"]
+        script = next(s["run"] for s in steps if s.get("name") == "Terraform deploy")
+        subprocess.run(
+            ["bash", "-ec", script.splitlines()[0]],
+            check=True,
+            env={
+                **os.environ,
+                "RUNNER_TEMP": str(self.root),
+                "TERRAFORM_VARIABLES": json.dumps(values),
+            },
+        )
+        self.assertEqual(json.loads(Path("ahara.tfvars.json").read_text()), values)
 
 
-class WorkflowConfigTests(unittest.TestCase):
-    def test_terraform_variable_file_preserves_types_and_quoting(self):
-        step = workflow_step("deploy", "Terraform deploy")
-        command = shlex.split(step["run"].splitlines()[0])
-        with tempfile.TemporaryDirectory() as temporary:
-            for values in ({}, {"hostname": 'quoted"value', "schedule_enabled": False}):
-                with patch.dict(
-                    os.environ,
-                    {
-                        "RUNNER_TEMP": temporary,
-                        "TERRAFORM_VARIABLES": json.dumps(values),
-                    },
-                ):
-                    exec(compile(command[2], str(WORKFLOW), "exec"), {})
-                self.assertEqual(
-                    json.loads((Path(temporary) / "ahara.tfvars.json").read_text()),
-                    values,
+class Products(Checkout):
+    def test_source_tool_and_hook_invalidation(self):
+        cfg = mixed()["config"]
+
+        def keys(
+            server="server", make="make", common="common", tool="v1", hook="make wasm"
+        ):
+            files = {
+                "platform.yml": "manifest",
+                "crates/lib.rs": common,
+                "crates/server.rs": server,
+                "Makefile": make,
+            }
+            tree = b"".join(
+                f"{value}\t{path}\0".encode() for path, value in files.items()
+            )
+            with patch.object(subprocess, "check_output", return_value=tree):
+                return {
+                    t: rust.fingerprint(t, cfg, [tool] if t == "coverage" else [], hook)
+                    for t in ("linux", "extra", "coverage", "lint")
+                }
+
+        original = keys()
+        self.assertEqual(keys(), original)
+        for kwargs, changed in [
+            ({"server": "new"}, {"linux", "coverage", "lint"}),
+            ({"make": "new"}, {"extra", "coverage", "lint"}),
+            ({"common": "new"}, set(original)),
+            ({"tool": "v2"}, {"coverage"}),
+            ({"hook": "changed"}, {"extra"}),
+        ]:
+            other = keys(**kwargs)
+            self.assertEqual({t for t in original if original[t] != other[t]}, changed)
+        cfg["rust_inputs"] = ["missing"]
+        with self.assertRaisesRegex(ValueError, "not tracked"):
+            keys()
+        cfg["rust_inputs"] = []
+        self.assertFalse(any(keys().values()))
+
+    def test_mixed_and_native_release_each_invoke_cargo_once(self):
+        for combined in (True, False):
+            cfg = mixed()["config"]
+            if not combined:
+                cfg["lambdas"] = []
+            source = (
+                "target/lambda/server/bootstrap"
+                if combined
+                else "target/release/server"
+            )
+            self.write(source).chmod(0o755)
+            with patch.object(subprocess, "run") as run:
+                rust.release(cfg)
+            run.assert_called_once()
+            cmd = run.call_args.args[0]
+            self.assertEqual(
+                cmd[cmd.index("--bin") :],
+                [
+                    arg
+                    for name in [*cfg["lambdas"], "server"]
+                    for arg in ("--bin", name)
+                ],
+            )
+            self.assertEqual("lambda" in cmd, combined)
+            self.assertTrue(os.access("atlas/dist/server", os.X_OK))
+            if combined:
+                self.assertIn(
+                    "target-cpu=x86-64", run.call_args.kwargs["env"]["RUSTFLAGS"]
                 )
 
-    def test_existing_python_consumer_keeps_backend_src_defaults(self):
-        output = configure({"project": "existing", "stack": ["python"]}, cargo=True)
-        self.assertEqual(output["python_dir"], "backend")
-        self.assertEqual(output["python_source_dir"], "src/")
-        self.assertEqual(output["has_python"], "true")
-
-    def test_non_python_consumer_stays_disabled(self):
-        output = configure(
-            {"project": "existing", "stack": ["typescript", "terraform"]}
+    def test_lambda_only_selects_only_declared_binaries(self):
+        cfg = configure(["rust"], rust_artifacts={"lambdas": ["api", "worker"]})[
+            "config"
+        ]
+        Path("backend/target").mkdir(parents=True)
+        Path("backend/target/lambda").symlink_to("old")
+        with patch.object(subprocess, "run") as run:
+            rust.release(cfg)
+        self.assertFalse(Path("backend/target/lambda").is_symlink())
+        self.assertEqual(
+            run.call_args.args[0][-4:], ["--bin", "api", "--bin", "worker"]
         )
-        self.assertEqual(output["has_python"], "false")
+        with self.assertRaises(ValueError):
+            rust.verify("linux", cfg)
 
-    def test_atlas_declares_its_actual_python_paths(self):
-        output = configure(
-            {
-                "project": "atlas",
-                "stack": ["python", "typescript", "terraform"],
-                "python_dir": "tools/data",
-                "python_source_dir": ".",
-            },
-            {
-                "TERRAFORM_PATTERNS_REF": "a" * 40,
-                "TERRAFORM_VARIABLES": json.dumps(
-                    {"hostname": "atlas.ahara.io", "schedule_enabled": False}
-                ),
-            },
-        )
-        self.assertEqual(output["python_dir"], "tools/data")
-        self.assertEqual(output["python_source_dir"], ".")
-        self.assertEqual(output["has_terraform"], "true")
+    def test_roundtrip_across_fresh_checkouts_and_missing_archive(self):
+        files = mixed()["config"]["linux_files"] + [
+            "frontend/dist",
+            "atlas/frontend/dist",
+        ]
+        result = mixed(DEPLOY_ARTIFACTS="\n".join(files))
+        cfg = result["config"]
+        Path("products").mkdir()
+        for name in cfg["linux_files"]:
+            self.write(name).chmod(0o755)
+        for path in files[-2:]:
+            self.write(path + "/index.html")
+        for task in result["products"]:
+            product.package(task, cfg, f"products/{task}.tar")
+        Path("deploy").mkdir()
 
-    def test_mutable_module_reference_is_rejected(self):
-        with self.assertRaisesRegex(SystemExit, "commit SHA"):
-            configure({"project": "atlas"}, {"TERRAFORM_PATTERNS_REF": "main"})
-
-    def test_non_object_terraform_variables_are_rejected(self):
-        with self.assertRaisesRegex(SystemExit, "JSON object"):
-            configure({"project": "atlas"}, {"TERRAFORM_VARIABLES": "[]"})
-
-    def test_malformed_terraform_variables_are_rejected(self):
-        with self.assertRaises(json.JSONDecodeError):
-            configure({"project": "atlas"}, {"TERRAFORM_VARIABLES": "not json"})
-
-
-class WorkflowArtifactTests(unittest.TestCase):
-    def test_rust_result_key_includes_source_tree_and_toolchain(self):
-        step = workflow_step("ci", "Identify reusable Rust results")
-        script = step["run"].split("python3 <<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
-        with tempfile.TemporaryDirectory() as directory:
-            output = Path(directory, "outputs")
-            env = {
-                "GITHUB_WORKSPACE": directory, "GITHUB_OUTPUT": str(output),
-                "RUNNER_OS": "Linux", "RUNNER_ARCH": "X64", "ImageVersion": "1",
-                "RUST_DIR": ".", "RUST_RESULT_INPUTS": "crates",
-                "RUST_EXTRA_CI_COMMANDS": "make wasm-engine",
-                "RUST_EXTRA_CI_ARTIFACTS": "packages/engine/dist",
-                "BUILD_RELEASE": "true", "RUST_LAMBDAS": "[]",
-                "RUST_BINARIES": '[{"bin":"atlas_server","image":"atlas"}]',
-            }
-
-            def fingerprint(tree, **overrides):
-                def command(args, **kwargs):
-                    return tree if args[0] == "git" else "tool version"
-
-                output.unlink(missing_ok=True)
-                with patch.dict(os.environ, {**env, **overrides}), patch.object(
-                    subprocess, "check_output", side_effect=command
-                ):
-                    exec(compile(script, str(WORKFLOW), "exec"), {})
-                digest, _, *paths, _ = output.read_text().splitlines()
-                return digest, paths
-
-            initial, paths = fingerprint(b"first blob and path")
-            self.assertEqual(paths, ["coverage/lcov.info", "packages/engine/dist", "atlas/dist/atlas_server"])
-            self.assertEqual(fingerprint(b"first blob and path")[0], initial)
-            self.assertNotEqual(fingerprint(b"changed blob or path")[0], initial)
-            self.assertNotEqual(fingerprint(b"first blob and path", ImageVersion="2")[0], initial)
-            check_only, paths = fingerprint(b"first blob and path", BUILD_RELEASE="false")
-            self.assertNotEqual(check_only, initial)
-            self.assertEqual(paths, ["coverage/lcov.info", "packages/engine/dist"])
-
-    def test_lambda_build_passes_only_declared_binaries(self):
-        step = workflow_step("ci", "Build Rust lambdas")
-        cargo = 'cargo() { printf "%s\n" "$CARGO_TARGET_DIR" "$@"; }\n'
-        with tempfile.TemporaryDirectory() as directory:
-            target = Path(directory, "target")
-            target.mkdir()
-            stale_link = target / "lambda"
-            stale_link.symlink_to(Path(directory, "target-lambda", "lambda"))
-            result = subprocess.run(
-                ["bash", "-c", cargo + step["run"]],
-                cwd=directory,
-                env={**os.environ, "RUST_LAMBDAS": '["atlas_api", "atlas_worker"]'},
-                check=True,
-                text=True,
+        def restore():
+            return subprocess.run(
+                ["bash", "-c", step("deploy", "Restore deploy artifacts")["run"]],
+                cwd="deploy",
                 capture_output=True,
+                env={
+                    **os.environ,
+                    "RUNNER_TEMP": str(self.root),
+                    "CONFIG": json.dumps(cfg),
+                    "PRODUCTS": json.dumps(result["products"]),
+                },
             )
-            self.assertFalse(stale_link.is_symlink())
-            self.assertEqual(result.stdout.splitlines(), [
-                "target-lambda", "lambda", "build", "--release", "--lambda-dir",
-                str(stale_link), "--bin", "atlas_api", "--bin", "atlas_worker",
-            ])
 
-    def test_deploy_archive_keeps_paths_and_binary_mode(self):
-        package = workflow_step("ci", "Package deploy artifacts")["run"]
-        restore = workflow_step("deploy", "Restore deploy artifacts")["run"]
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            build, deploy, temp = (root / path for path in ("build", "deploy", "temp"))
-            for path in (build, deploy, temp):
-                path.mkdir()
-            artifacts = {
-                "target/lambda/atlas_api/bootstrap": b"api",
-                "target/lambda/atlas_worker/bootstrap": b"worker",
-                "atlas/dist/atlas_server": b"server",
-                "frontend/dist/index.html": b"aws site",
-                "atlas/frontend/dist/index.html": b"lan site",
-            }
-            for path, contents in artifacts.items():
-                output = build / path
-                output.parent.mkdir(parents=True, exist_ok=True)
-                output.write_bytes(contents)
-                output.chmod(0o755 if path.endswith(("bootstrap", "atlas_server")) else 0o644)
-            env = {**os.environ, "RUNNER_TEMP": str(temp), "DEPLOY_ARTIFACTS": "\n".join([
-                *list(artifacts)[:3], "frontend/dist", "atlas/frontend/dist",
-            ])}
-            subprocess.run(["bash", "-c", package], cwd=build, env=env, check=True)
-            download = temp / "deploy-build"
-            download.mkdir()
-            (temp / "deploy-build.tar").rename(download / "deploy-build.tar")
-            subprocess.run(["bash", "-c", restore], cwd=deploy, env=env, check=True)
-            for path, contents in artifacts.items():
-                self.assertEqual((deploy / path).read_bytes(), contents)
-                self.assertEqual((deploy / path).stat().st_mode, (build / path).stat().st_mode)
-            self.assertNotEqual(subprocess.run(
-                ["bash", "-c", package], cwd=build,
-                env={**env, "DEPLOY_ARTIFACTS": "frontend/missing"}, capture_output=True,
-            ).returncode, 0)
+        self.assertEqual(restore().returncode, 0)
+        for path in cfg["linux_files"]:
+            self.assertTrue(os.access(Path("deploy") / path, os.X_OK))
+        self.assertTrue(Path("deploy/atlas/frontend/dist/index.html").is_file())
+        Path("products/linux.tar").unlink()
+        self.assertNotEqual(restore().returncode, 0)
+        cfg["deploy_files"] = ["unbuilt"]
+        with self.assertRaises(FileNotFoundError):
+            product.package("frontend", cfg, "missing.tar")
 
-    def test_only_current_main_build_enables_deploy_writes(self):
-        gate = workflow_step("deploy", "Check that this build is still current")["run"]
-        git = 'git() { printf "%s\trefs/heads/main\n" "$MAIN_HEAD"; }\n'
-        with tempfile.TemporaryDirectory() as directory:
-            for head in ("current", "newer"):
-                with self.subTest(head=head):
-                    output = Path(directory, head)
-                    subprocess.run(
-                        ["bash", "-c", git + gate], check=True, capture_output=True,
-                        env={**os.environ, "MAIN_HEAD": head, "GITHUB_SHA": "current", "GITHUB_ENV": str(output)},
-                    )
-                    if head == "current":
-                        self.assertEqual(output.read_text(), "DEPLOY_WRITES=true\n")
-                    else:
-                        self.assertFalse(output.exists())
+    def test_additional_product_paths(self):
+        cfg = configure(["typescript"])["config"]
+        for path in [
+            "frontend/build",
+            "frontend/dist-relay",
+            "build/site-internal",
+            "backend/target/lambda-layers",
+        ]:
+            self.write(path + "/file")
+            self.assertIn(Path(path), product.artifacts("frontend", cfg))
+        zipfile = self.write(".cache/lambda.zip")
+        self.assertEqual(product.artifacts("python", cfg), [zipfile])
+        cfg.update(android={"dir": "android"}, fdroid={"apk_glob": "release/*.apk"})
+        apk = self.write("android/release/app.apk")
+        self.assertEqual(product.artifacts("android", cfg), [apk])
+
+
+class Deployment(Checkout):
+    def test_deploy_requires_every_job_success_and_enabled_main(self):
+        self.assertEqual(set(JOBS["deploy"]["needs"]), {"plan", "ci"})
+        expr = JOBS["deploy"]["if"].removeprefix("${{").removesuffix("}}").strip()
+        statuses = ["success", "failure", "skipped", "cancelled"]
+        for detection, ci, cancelled, enabled, ref in itertools.product(
+            statuses,
+            statuses,
+            [True, False],
+            [True, False],
+            ["refs/heads/main", "refs/pull/1/merge"],
+        ):
+            evaluated = expr
+            for key, value in {
+                "needs.plan.result": detection,
+                "needs.ci.result": ci,
+                "!cancelled()": not cancelled,
+                "inputs.deploy": enabled,
+                "github.ref": ref,
+            }.items():
+                evaluated = evaluated.replace(key, repr(value))
+            actual = eval(
+                "(" + evaluated.replace("&&", "and") + ")", {"__builtins__": {}}
+            )
+            self.assertEqual(
+                actual,
+                detection == ci == "success"
+                and enabled
+                and not cancelled
+                and ref == "refs/heads/main",
+            )
+
+    def test_only_current_main_enables_every_deploy_write(self):
+        gate = step("deploy", "Check that this build is still current")
+        steps = JOBS["deploy"]["steps"]
+        for s in steps[steps.index(gate) + 1 :]:
+            self.assertIn("env.DEPLOY_WRITES == 'true'", s["if"])
+        for head in ("current", "newer"):
+            output = self.root / head
+            subprocess.run(
+                ["bash", "-c", 'git() { echo "$MAIN_HEAD"; }\n' + gate["run"]],
+                check=True,
+                env={
+                    **os.environ,
+                    "MAIN_HEAD": head,
+                    "GITHUB_SHA": "current",
+                    "GITHUB_ENV": str(output),
+                    "GITHUB_STEP_SUMMARY": "summary",
+                },
+            )
+            self.assertEqual(output.exists(), head == "current")
+            if output.exists():
+                self.assertEqual(output.read_text(), "DEPLOY_WRITES=true\n")
+
+    def test_all_shared_actions_resolve_and_scripts_parse(self):
+        steps = [s for j in JOBS.values() for s in j["steps"]]
+        for file in (ROOT / "actions").glob("*/action.yml"):
+            steps.extend(yaml.safe_load(file.read_text())["runs"]["steps"])
+        for s in steps:
+            prefix = "chris-arsenault/ahara/.github/actions/"
+            if s.get("uses", "").startswith(prefix):
+                name = s["uses"].removeprefix(prefix).split("@")[0]
+                self.assertTrue(
+                    (ROOT / "actions" / name / "action.yml").is_file(), name
+                )
+            if "run" in s and s.get("shell", "bash") == "bash":
+                subprocess.run(["bash", "-n"], input=s["run"], text=True, check=True)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,82 @@
+name: Rust task
+description: Check one Rust profile or build one product on its own runner.
+runs:
+  using: composite
+  steps:
+    - name: Install Cargo Lambda
+      if: env.RUST_TASK == 'linux' && fromJSON(env.CONFIG).lambdas[0]
+      shell: bash
+      run: pip3 install cargo-lambda ziglang
+
+    - name: Install cargo-llvm-cov
+      if: env.RUST_TASK == 'coverage'
+      uses: taiki-e/install-action@v2
+      with:
+        tool: cargo-llvm-cov
+
+    - id: result
+      name: Identify reusable product
+      shell: bash
+      run: python3 "$GITHUB_ACTION_PATH/rust.py" identify
+
+    - id: reuse
+      name: Restore completed product
+      if: steps.result.outputs.digest != ''
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ steps.result.outputs.files }}
+        key: ahara-result-${{ env.RUST_TASK }}-${{ steps.result.outputs.digest }}
+
+    # build-std produces crates outside cargo metadata. Keep its pinned source
+    # tree and target together, isolated from native and coverage jobs.
+    - name: Restore pinned nightly and browser build
+      id: nightly
+      if: steps.reuse.outputs.cache-hit != 'true' && env.RUST_TASK == 'extra' && fromJSON(env.CONFIG).rust_extra_toolchain
+      uses: actions/cache@v4
+      with:
+        key: ahara-nightly-${{ steps.result.outputs.tools }}-${{ hashFiles('**/Cargo.lock') }}
+        path: |
+          ~/.rustup/toolchains/${{ fromJSON(env.CONFIG).rust_extra_toolchain }}-*
+          ~/.rustup/update-hashes/${{ fromJSON(env.CONFIG).rust_extra_toolchain }}-*
+          ${{ fromJSON(env.CONFIG).rust_dir }}/target
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+
+    - name: Restore dependencies for this profile
+      id: deps
+      if: steps.reuse.outputs.cache-hit != 'true' && !(env.RUST_TASK == 'extra' && fromJSON(env.CONFIG).rust_extra_toolchain)
+      uses: Swatinem/rust-cache@v2
+      with:
+        shared-key: ahara-${{ env.RUST_TASK }}-${{ steps.result.outputs.tools }}
+        workspaces: ${{ fromJSON(env.CONFIG).rust_dir }}
+        cache-bin: false
+
+    - name: Run Rust task
+      if: steps.reuse.outputs.cache-hit != 'true'
+      shell: bash
+      run: python3 "$GITHUB_ACTION_PATH/rust.py" run
+
+    - name: Verify required files
+      shell: bash
+      run: python3 "$GITHUB_ACTION_PATH/rust.py" verify
+
+    - name: Save completed product
+      if: steps.result.outputs.digest != '' && steps.reuse.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ steps.result.outputs.files }}
+        key: ${{ steps.reuse.outputs.cache-primary-key }}
+
+    - name: Summarize Rust work
+      if: always()
+      shell: bash
+      env:
+        REUSED: ${{ steps.reuse.outputs.cache-hit }}
+        CACHEABLE: ${{ steps.result.outputs.digest != '' }}
+        WARM: ${{ steps.nightly.outputs.cache-hit == 'true' || steps.deps.outputs.cache-hit == 'true' }}
+      run: |
+        if [[ "$REUSED" == true ]]; then
+          echo "Rust $RUST_TASK reused a completed result." >> "$GITHUB_STEP_SUMMARY"
+        else
+          echo "Rust $RUST_TASK required work. Result key available: $CACHEABLE. Exact dependency cache hit: $WARM." >> "$GITHUB_STEP_SUMMARY"
+        fi

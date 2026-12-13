@@ -1,0 +1,36 @@
+name: Check and package Python
+description: Check and package Python for a planned Ahara job.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v6
+      with:
+        python-version: "3.12"
+
+    - name: Install uv
+      shell: bash
+      run: pip install uv
+
+    - name: Install backend deps
+      working-directory: ${{ fromJSON(env.CONFIG).python_dir }}
+      shell: bash
+      run: uv sync --extra dev
+
+    - name: Lint backend
+      working-directory: ${{ fromJSON(env.CONFIG).python_dir }}
+      env:
+        SOURCE_DIR: ${{ fromJSON(env.CONFIG).python_source_dir }}
+      shell: bash
+      run: uv run --extra dev ruff check "$SOURCE_DIR"
+
+    - name: Lint format backend
+      working-directory: ${{ fromJSON(env.CONFIG).python_dir }}
+      env:
+        SOURCE_DIR: ${{ fromJSON(env.CONFIG).python_source_dir }}
+      shell: bash
+      run: uv run --extra dev ruff format --check "$SOURCE_DIR"
+
+    - name: Build Lambda (Python)
+      if: env.PUBLISH == 'true'
+      shell: bash
+      run: bash scripts/build-lambda.sh

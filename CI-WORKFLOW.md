@@ -4,7 +4,7 @@
 
 ## Shared Reusable Workflow
 
-All standard projects use the shared reusable workflow at `platform/.github/workflows/ci.yml`. The caller workflow is minimal:
+All standard projects use the shared reusable workflow at `ahara/.github/workflows/ci.yml`. The caller workflow is minimal:
 
 ```yaml
 name: CI/CD
@@ -19,6 +19,8 @@ on:
 permissions:
   id-token: write
   contents: read
+  actions: read
+  # Add packages: write for GHCR publication.
 
 jobs:
   ci:
@@ -29,31 +31,99 @@ jobs:
     secrets: inherit
 ```
 
-For most projects, omitting `with:` is correct. `rust_extra_ci_commands` exists for repo-specific Rust checks that must stay inside the shared Rust cache/build topology instead of being split into separate jobs.
+### Execution and ownership
 
-The shared workflow reads `platform.yml` and runs the appropriate steps based on the declared stack.
+Most callers can omit `with:`. Preview the jobs and archives for local callers
+with literal inputs. These commands read the working trees and execute no
+caller scripts.
 
-`rust_result_inputs` lists tracked repo-relative files and directories that
-determine Rust check and build results. Include the manifests, toolchain
-configuration, sources, test inputs, and files used by `rust_extra_ci_commands`.
-List generated outputs from that command in `rust_extra_ci_artifacts` if later
-steps use them. The exact cache also contains Rust coverage and any declared
-release binaries built in that run. The key includes file paths and contents,
-`platform.yml`, runner image version, tool versions, and the extra command. A
-miss uses the regular Cargo caches and runs the checks. Bump the Rust results
-cache version when the shared Rust checks or build commands change.
+```bash
+python3 scripts/preview-ci.py ../vellum-and-vector
+python3 scripts/preview-ci.py --main ../vellum-and-vector ../ahara-infra
+```
 
-`deploy_artifacts` lists generated files and directories relative to the repo
-root, one per line. List every output the deployment reads, including any files
-created for Docker contexts. CI builds and archives those paths before the
-serialized deploy job downloads and restores them at the same locations. A build
-superseded on `main` while waiting skips deployment. Callers without a path list
-deploy from the build workspace.
+The shared workflow has five jobs.
 
-Python Lambda projects provide `scripts/build-lambda.sh`; the existing shared
-Python build step invokes it during an enabled deployment on `main`. That script
-owns packaging only. Frontend builds, Terraform apply, credentials, deployment
-serialization and dashboard publication remain in the shared workflow.
+| Job | Responsibility |
+| --- | --- |
+| `plan` | Run governance and browser discovery, validate the manifest, and select the required tasks and release archives. |
+| `ci` | Run the selected tasks in parallel on read-only checkouts. Each task owns its tooling, cache, checks and outputs. Every selected task must pass. |
+| `deploy` | On enabled main builds, restore every required archive into a fresh checkout, check the branch head inside the deployment lock, then perform writes. |
+| `quality` | Run Qlty independently. Analysis failure does not block deployment. |
+| `report` | Collect job timings, per-task JUnit and LCOV, and quality results after success or failure. |
+
+The planner selects Rust lint, instrumented library tests, Linux release,
+frontend, individual browser engines, Android, Python, Terraform format,
+Compose validation and Nix tasks as applicable. A missing browser suite
+creates no matrix entries. A failed detection or failed engine blocks
+deployment. Pull requests and `deploy: false` keep all applicable checks and
+omit deployment products. The frontend still builds its prerequisites.
+
+Builds may finish out of order. Only deployment uses the repository deploy
+lock. A superseded build skips shared writes. A successful run alone does
+not prove a deployment occurred. Check the deploy steps for the intended SHA.
+Caller-owned follow-up jobs must independently check freshness if they publish.
+
+### Rust build products and reuse
+
+Each runner owns one target tree. Rustfmt and Clippy run together. Coverage
+uses `cargo llvm-cov --release --lib`. A Linux release builds the declared
+executables in one Cargo invocation. Native-only projects use Cargo. A mixed
+Lambda and Docker build uses Cargo Lambda with a generic x86-64 CPU target
+for all its binaries. This requires compatible Linux runtimes and release
+profiles. The LAN binary inherits the Lambda release settings. Only the
+declared Lambda bootstraps and binary copies in Docker contexts are deployed.
+
+`rust_extra_ci_commands` runs once at the repository root before frontend
+setup, or as its own task when there is no frontend. List generated files
+or directories in `rust_extra_ci_artifacts`, one per line. A command without
+declared outputs always runs. Browser engine builds can use
+`rust_extra_toolchain: nightly-YYYY-MM-DD` in `platform.yml` when using
+`build-std`. The hook owns installation and must reuse restored tools. CI
+caches the pinned toolchain, sources and this runner's target tree together.
+
+`rust_result_inputs` lists tracked repository paths, one per line. Include
+all source, manifests, lockfiles, build scripts, configuration and test data
+that determine the results. Omit this input for builds that depend on the
+commit SHA or external state. Dependency caching remains automatic.
+With complete inputs the Rust action checks an exact result key before
+restoring compiler dependencies. It keys lint, coverage, Linux outputs and
+generated prerequisites independently using tracked paths and contents,
+the manifest, build implementation, runner image, relevant tools and outputs.
+Telemetry adoption and shared-crate checks always run when configured.
+
+For independent products, `platform.yml` may narrow the common inputs using
+`rust_result_excludes`. Only exclude a path if that task cannot read it,
+including via build scripts and embedded resources. Paths are literal files
+or subtrees. For example, an integration fixture outside the production
+source tree can change without invalidating either release build.
+
+```yaml
+rust_result_excludes:
+  linux: [crates/app/tests]
+  extra: [crates/app/tests]
+```
+
+Check the job summary for result reuse and dependency cache hits. Measure
+push-to-deployment time, the longest required task, queue delay and total
+runner minutes separately. Parallel jobs can increase runner consumption.
+
+### Deployment inputs
+
+Each producer uploads a separate archive with its original paths and modes.
+The default web outputs are `dist/` or `build/` in the selected package,
+plus generated `dist-*` directories, `build/site-internal` and Rust
+`target/lambda-layers` when present. For custom web layouts, list the
+required repository-relative paths in `deploy_artifacts`, one per line.
+Rust outputs already have an owner through `rust_artifacts`. Every explicitly
+listed path must exist after assembly. Do not rely on tools, dependencies
+or temporary files from another job.
+
+Android builds the unsigned APK in CI and signs it during publication.
+Python packaging uses `scripts/build-lambda.sh` and carries `.cache/lambda.zip`
+or the package's `dist/` directory. A mixed project with Rust Lambdas and
+no Python packaging script runs Python checks only. Migrations, Terraform,
+image publication, Komodo and dashboard updates run in the deploy job.
 
 Two optional deployment inputs cover projects using a local shared-module
 checkout or explicit public Terraform values:
@@ -64,30 +134,6 @@ checkout or explicit public Terraform values:
 - `terraform_variables`: JSON object of Terraform values, passed through a
   generated temporary `.tfvars.json` file. Default `{}` preserves existing
   variables. Do not put secrets in this workflow input.
-
-### What the shared workflow does
-
-1. **Governance check** — validates that required lint/test steps exist (auto-passes when using the shared workflow)
-2. **Rust lint + test** — `cargo clippy -- -D warnings -W clippy::cognitive_complexity`, `cargo fmt --check`, `cargo test` with coverage, plus optional repo-specific extra Rust CI commands (auto-detected from `Cargo.toml` location)
-3. **TypeScript lint + test** — `pnpm install`, `eslint`, `tsc --noEmit`, `vitest` with coverage (auto-detected from `package.json` location)
-4. **Python lint** — `uv sync --extra dev`, `ruff check`, `ruff format --check` (Rust directory by default, with optional Python path overrides)
-5. **Terraform lint** — `terraform fmt -check -recursive` in `infrastructure/terraform/`
-6. **Vendor config lint** — `docker compose config` for `stack: [vendor]` repos
-7. **Nix checks** — `docker build` of `ci/Dockerfile.check` (flake evaluate + VM test targets) for `stack: [nix]` repos; no nix installer on the runner. VM tests must be single-machine and KVM-free so they complete under TCG emulation
-8. **Qlty maintainability scan** — pinned CLI analysis for complexity, duplication, structure, and size
-9. **Engineering report artifact** — retains Qlty JSON, JUnit XML, and LCOV for the report job
-10. **Deploy (main only)** — cargo-lambda build, pnpm build, migrations, terraform apply
-11. **TrueNAS deploy (if configured)** — optional Docker build/GHCR push, then Komodo deploy
-12. **Grafana dashboard deploy (if configured)** — product-owned dashboards are pushed through the shared dashboard deploy Lambda
-13. **Report** — normalizes GitHub checks, tests, coverage, and Qlty output into PostgreSQL
-
-Browser testing is detected before the `ci` job. A TypeScript package with a
-`test:browser` script gets parallel Chromium, Firefox and WebKit jobs. All required
-engines, production journeys and repository prerequisites must pass before `ci`
-starts, so they gate every deployment path inside that job. Projects without the
-script skip the matrix and continue normally. Lint and unit tests run after the
-browser matrix for projects that enable it. A separate deploy job also requires
-the `ci` job to succeed.
 
 ### What it does NOT do
 
@@ -166,7 +212,7 @@ Each browser script receives `CI=1` and `BROWSER=chromium`, `firefox` or `webkit
 The repository maps `BROWSER` into its test runner's engine selection. Its default
 unit-test command must continue to exclude browser/release projects under CI
 unless explicitly selected. Any browser, prerequisite, build or production-test
-failure blocks the combined CI/deployment job; the matrix does not fail fast.
+failure blocks deployment. The remaining matrix entries run to completion.
 Each engine job has its own checkout. Engine-specific preparation belongs in
 `test:browser`; the one-time verification hook does not share files between jobs.
 
@@ -226,13 +272,14 @@ Validate the shared contract and runtime locally from the Ahara repository:
 
 ```bash
 python3 .github/actions/browser-config/test_config.py
+python3 .github/tests/test_workflow_config.py
+python3 .github/actions/report-build/test_report.py
 node --test .github/actions/browser-runtime/run.test.mjs
 ```
 
 `rust_artifacts` is mandatory whenever `rust` is in `stack`. Use
-`rust_artifacts: {}` for Rust code with no deployable artifacts. The two sub-keys
-are independent. Cargo Lambda builds only the binaries declared under `lambdas`.
-Declare `binaries` for native binaries copied into Docker contexts.
+`rust_artifacts: {}` for Rust code with no deployable artifacts. Declare Lambda names under
+`lambdas` and Docker executable destinations under `binaries`.
 
 When `truenas: true` without `images`, a single image is built from the repo root. When `images` is present, each entry is a component directory containing its own `Dockerfile`, pushed to `ghcr.io/chris-arsenault/{project}/{component}:{sha}`.
 
@@ -272,7 +319,7 @@ more than one candidate at the same depth.
 
 - **Rust**: finds the shallowest `Cargo.toml` (typically `backend/`)
 - **TypeScript**: finds the shallowest `package.json` outside `node_modules` and backend dirs (typically `frontend/`)
-- **Python**: uses the Rust directory unless `python_dir` overrides it; Ruff targets `src/` unless `python_source_dir` overrides it
+- **Python**: uses `python_dir`, then the Rust directory, falling back to a root `pyproject.toml` when needed. Ruff defaults to `src/`
 - **Terraform**: always `infrastructure/terraform/`
 
 Typical layout:
@@ -411,6 +458,12 @@ The shared workflow handles lint, tests, Qlty, and engineering reporting. Only d
 
 | Action                       | Purpose                                                             |
 | ---------------------------- | ------------------------------------------------------------------- |
+| `ci-plan`                    | Resolves the task matrix and required archives                      |
+| `ci-rust`                    | Runs one Rust task with isolated caches                            |
+| `ci-frontend`                | Installs dependencies and runs frontend lint and type checks       |
+| `ci-python`, `ci-android`, `ci-nix` | Own their stack-specific builds and checks                  |
+| `ci-product`                 | Packages one task's deliverables for deployment                     |
+| `publish-fdroid`, `apply-terraform`, `publish-images` | Perform gated release operations      |
 | `collect-engineering-report` | Pinned Qlty maintainability scan and report artifacts               |
 | `report-build`               | Normalizes and ingests checks, tests, coverage, and Qlty output     |
 | `governance-check`           | Validates workflow against platform.yml stack                       |

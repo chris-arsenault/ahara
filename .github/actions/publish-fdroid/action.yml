@@ -1,0 +1,100 @@
+name: Sign and publish F-Droid
+description: Sign and publish F-Droid for a planned Ahara job.
+runs:
+  using: composite
+  steps:
+    - name: Publish to shared F-Droid repo
+      working-directory: ${{ fromJSON(env.CONFIG).android.dir }}
+      env:
+        FDROID_REPO_NAME: ${{ fromJSON(env.CONFIG).fdroid.repo_name }}
+        FDROID_REPO_DESCRIPTION: ${{ fromJSON(env.CONFIG).fdroid.repo_description }}
+        FDROID_HOSTNAME: ${{ fromJSON(env.CONFIG).fdroid.hostname }}
+        FDROID_APP_ID: ${{ fromJSON(env.CONFIG).fdroid.app_id }}
+        FDROID_APK_GLOB: ${{ fromJSON(env.CONFIG).fdroid.apk_glob }}
+        FDROID_METADATA_PATH: ${{ fromJSON(env.CONFIG).fdroid.metadata_path }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        python3 -m pip install --user fdroidserver
+        echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+        export PATH="$HOME/.local/bin:$PATH"
+
+        REPO_BUCKET="$(aws ssm get-parameter --name /ahara/fdroid/repo-bucket --query Parameter.Value --output text)"
+        KEY_BUCKET="$(aws ssm get-parameter --name /ahara/fdroid/signing-bucket --query Parameter.Value --output text)"
+        DISTRIBUTION_ID="$(aws ssm get-parameter --name /ahara/fdroid/distribution-id --query Parameter.Value --output text)"
+
+        # Use the unsigned release APK from CI. fdroid publish signs it with a
+        # per-app key managed inside the shared repo keystore.
+        shopt -s nullglob
+        apks=( $FDROID_APK_GLOB )
+        if [ "${#apks[@]}" -ne 1 ]; then
+          echo "::error::Expected exactly one APK matching ${FDROID_APK_GLOB}, found ${#apks[@]}"
+          exit 1
+        fi
+        APK="$(pwd)/${apks[0]}"
+        METADATA="$(pwd)/${FDROID_METADATA_PATH}"
+        if [ ! -f "$METADATA" ]; then
+          echo "::error::Missing F-Droid metadata: ${FDROID_METADATA_PATH}"
+          exit 1
+        fi
+
+        # fdroid working directory. The keystore (repo key + per-app keys),
+        # config, and metadata are the source of truth and live in the private
+        # signing bucket. The published repo/ (every app's signed APKs) lives
+        # in the public repo bucket; we pull all of it so the index rebuild
+        # covers the entire bucket, not just this app.
+        WORK="$(mktemp -d)"
+        trap 'rm -rf "$WORK"' EXIT
+        mkdir -p "$WORK/repo" "$WORK/unsigned" "$WORK/metadata"
+        aws s3 sync "s3://${KEY_BUCKET}/workdir/" "$WORK/" --exclude 'repo/*'
+        aws s3 sync "s3://${REPO_BUCKET}/repo/" "$WORK/repo/"
+
+        cd "$WORK"
+
+        # Bootstrap the repo keystore/config on first ever run.
+        if [ ! -f keystore.p12 ]; then
+          rm -f config.yml
+          fdroid init --keystore keystore.p12
+        fi
+
+        # Assert repo identity every run (idempotent).
+        python3 - "$FDROID_HOSTNAME" "$FDROID_REPO_NAME" "$FDROID_REPO_DESCRIPTION" <<'PY'
+        import sys, yaml
+        host, name, desc = sys.argv[1:4]
+        with open("config.yml") as f:
+            cfg = yaml.safe_load(f) or {}
+        cfg["repo_url"] = f"https://{host}/repo"
+        cfg["repo_name"] = name
+        cfg["repo_description"] = desc
+        cfg["archive_older"] = 0
+        # Keep the keystore path relative to the fdroid workdir. `fdroid init`
+        # bakes an absolute path from the bootstrap runner's mktemp dir, which
+        # is gone on every later run; normalizing here makes it portable.
+        cfg["keystore"] = "keystore.p12"
+        with open("config.yml", "w") as f:
+            yaml.safe_dump(cfg, f, default_flow_style=False, sort_keys=False)
+        PY
+
+        cp "$METADATA" "metadata/${FDROID_APP_ID}.yml"
+
+        # Stage this app's unsigned APK for signing. Read the versionCode from
+        # the APK so concurrent apps never collide on filename.
+        AAPT="$(ls "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -1 || true)"
+        VERCODE="$([ -n "$AAPT" ] && "$AAPT" dump badging "$APK" | sed -n "s/.*versionCode='\([0-9][0-9]*\)'.*/\1/p" | head -1 || true)"
+        VERCODE="${VERCODE:-$GITHUB_RUN_NUMBER}"
+        APK_NAME="${FDROID_APP_ID}_${VERCODE}.apk"
+        rm -f "repo/${APK_NAME}" "repo/${APK_NAME}.idsig"
+        cp "$APK" "unsigned/${APK_NAME}"
+
+        # Sign this app (per-app key) then rebuild+sign the whole index.
+        fdroid publish
+        fdroid update --create-metadata
+
+        # Persist source-of-truth state privately, publish repo/ publicly.
+        aws s3 sync "$WORK/" "s3://${KEY_BUCKET}/workdir/" \
+          --exclude 'repo/*' --exclude 'tmp/*' --delete
+        aws s3 sync "$WORK/repo/" "s3://${REPO_BUCKET}/repo/" \
+          --delete --cache-control "public,max-age=300"
+        aws cloudfront create-invalidation \
+          --distribution-id "$DISTRIBUTION_ID" --paths "/repo/*" >/dev/null
+        echo "Published ${FDROID_APP_ID} to https://${FDROID_HOSTNAME}/repo"

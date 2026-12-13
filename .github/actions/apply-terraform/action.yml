@@ -1,0 +1,50 @@
+name: Apply Terraform
+description: Apply Terraform for a planned Ahara job.
+runs:
+  using: composite
+  steps:
+    - uses: hashicorp/setup-terraform@v4
+    - name: Check out pinned Terraform patterns
+      if: env.TERRAFORM_PATTERNS_REF != ''
+      uses: actions/checkout@v6
+      with:
+        repository: chris-arsenault/ahara-tf-patterns
+        ref: ${{ env.TERRAFORM_PATTERNS_REF }}
+        path: .ahara-tf-patterns
+        persist-credentials: false
+
+    # Providers download from their registries' hosts on every fresh runner; third-party ones
+    # come from GitHub releases, which time out often enough to fail deploys. A cache keyed on
+    # the lock file lets init reuse the exact locked packages, checked against its hashes.
+    - name: Restore Terraform provider cache
+      id: terraform-providers
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ runner.temp }}/terraform-plugin-cache
+        key: terraform-providers-${{ runner.os }}-${{ hashFiles('infrastructure/terraform/.terraform.lock.hcl') }}
+
+    - name: Terraform init
+      env:
+        TF_PLUGIN_CACHE_DIR: ${{ runner.temp }}/terraform-plugin-cache
+      shell: bash
+      run: |
+        mkdir -p "${TF_PLUGIN_CACHE_DIR}"
+        terraform -chdir=infrastructure/terraform init -reconfigure \
+          -backend-config="bucket=${STATE_BUCKET}" \
+          -backend-config="region=us-east-1" \
+          -backend-config="use_lockfile=true"
+
+    # Saved only after a successful init, so a partial download never becomes the cache.
+    - name: Save Terraform provider cache
+      if: steps.terraform-providers.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ runner.temp }}/terraform-plugin-cache
+        key: ${{ steps.terraform-providers.outputs.cache-primary-key }}
+
+    - name: Terraform deploy
+      shell: bash
+      run: |
+        python3 -c 'import json, os; from pathlib import Path; Path(os.environ["RUNNER_TEMP"], "ahara.tfvars.json").write_text(json.dumps(json.loads(os.environ["TERRAFORM_VARIABLES"])))'
+        terraform -chdir=infrastructure/terraform apply -auto-approve \
+          -var-file="${RUNNER_TEMP}/ahara.tfvars.json"

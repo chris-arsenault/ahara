@@ -1,0 +1,36 @@
+name: Install and lint frontend
+description: Install and lint frontend for a planned Ahara job.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v6
+      with:
+        node-version: "24"
+
+    - name: Install pnpm
+      shell: bash
+      run: corepack enable && corepack prepare pnpm@10.29.3 --activate
+
+    - name: Restore pnpm cache
+      uses: actions/cache@v4
+      with:
+        path: ~/.local/share/pnpm/store/v10
+        key: pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}
+        restore-keys: |
+          pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}-
+          pnpm-
+
+    - name: Install frontend deps
+      working-directory: ${{ fromJSON(env.CONFIG).typescript_dir }}
+      shell: bash
+      run: pnpm install --frozen-lockfile
+
+    - name: Lint eslint
+      working-directory: ${{ fromJSON(env.CONFIG).typescript_dir }}
+      shell: bash
+      run: pnpm exec eslint .
+
+    - name: Lint typecheck
+      working-directory: ${{ fromJSON(env.CONFIG).typescript_dir }}
+      shell: bash
+      run: pnpm exec tsc --noEmit

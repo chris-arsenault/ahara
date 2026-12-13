@@ -1,0 +1,18 @@
+name: Plan CI
+description: Resolve the caller manifest into required jobs and deploy products.
+outputs:
+  config:
+    description: Normalized platform configuration
+    value: ${{ steps.plan.outputs.config }}
+  matrix:
+    description: Required checks and builds
+    value: ${{ steps.plan.outputs.matrix }}
+  products:
+    description: Required deploy archives
+    value: ${{ steps.plan.outputs.products }}
+runs:
+  using: composite
+  steps:
+    - id: plan
+      shell: bash
+      run: python3 "$GITHUB_ACTION_PATH/plan.py"

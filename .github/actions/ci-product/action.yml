@@ -1,0 +1,15 @@
+name: Package deployment product
+description: Carry a task's generated files, with their original paths and modes, to deploy.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: python3 "$GITHUB_ACTION_PATH/package.py"
+    - uses: actions/upload-artifact@v4
+      with:
+        name: ahara-product-${{ env.TASK }}
+        path: ${{ runner.temp }}/${{ env.TASK }}.tar
+        if-no-files-found: error
+        retention-days: 7
+        compression-level: 1
+        overwrite: true

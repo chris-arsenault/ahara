@@ -1,19 +1,15 @@
-name: Browser workflow contracts
+name: Shared workflow contracts
 on:
   push:
     branches: [main]
     paths:
-      - .github/actions/browser-config/**
-      - .github/actions/browser-tests/**
-      - .github/actions/browser-runtime/**
+      - .github/actions/**
       - .github/workflows/ci.yml
       - .github/tests/**
       - .github/workflows/test-browser-workflow.yml
   pull_request:
     paths:
-      - .github/actions/browser-config/**
-      - .github/actions/browser-tests/**
-      - .github/actions/browser-runtime/**
+      - .github/actions/**
       - .github/workflows/ci.yml
       - .github/tests/**
       - .github/workflows/test-browser-workflow.yml
@@ -32,9 +28,11 @@ jobs:
           node-version: "24"
       - name: Install configuration test dependency
         run: python3 -m pip install PyYAML==6.0.3
-      - name: Test detection and deployment gates
+      - name: Test browser detection
         run: python3 .github/actions/browser-config/test_config.py
       - name: Test shared workflow configuration
         run: python3 .github/tests/test_workflow_config.py
+      - name: Test engineering reports
+        run: python3 .github/actions/report-build/test_report.py
       - name: Test browser runtime and failure propagation
         run: node --test .github/actions/browser-runtime/run.test.mjs
