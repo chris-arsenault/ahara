@@ -466,8 +466,11 @@ Existing allocations:
 | 300–302 | svap | svap |
 | 320–321 | ahara-business | ahara-business |
 | 370–371 | ahara-access | ahara-access |
-| 380–381 | bookmarker | bookmarker |
-| 397–399, 408–411 | relay.arconis.ahara.io | arconis |
+| 379–381 | api.linkdrop.ahara.io | bookmarker |
+| 392–394, 397–399, 408–411 | relay.arconis.ahara.io, mcp.arconis.ahara.io | arconis |
+| 426–431 | api.maps.ahara.io | vellum-and-vector |
+| 474–476 | api.rolling-local.ahara.io | rolling-local |
+| 478–483 | api.pathiel.ahara.io | pathiel |
 
 Do not reuse a priority. Search every sibling project's Terraform immediately
 before assigning a new one; listener priorities are shared across repositories.
@@ -708,6 +711,25 @@ person. Tastebase is the reference (`tastebase/infrastructure/terraform`).
 
 4. In the server, read the user from the token (`sub`, `username`) without
    checking `client_id`; the ALB has checked the token.
+5. To accept Ahara API keys as well, give `alb-api` the key issuer and a key
+   rule ahead of each authenticated route. The edge swaps `Bearer ahara_...`
+   for a 15-minute JWT from the key issuer with `aud` set to
+   `https://<api-hostname>` and adds `X-Ahara-Auth: key`, which selects the key
+   rule. A key token carries `sub`, `username`, `scope` and `key_id`, but no
+   `client_id`, `email` or `ahara_apps`. Pathiel is the reference.
+
+   ```hcl
+   data "aws_ssm_parameter" "key_issuer" { name = "/ahara-auth/key-issuer" }
+   data "aws_ssm_parameter" "key_jwks" { name = "/ahara-auth/key-jwks" }
+
+   # in module "api" (alb-api)
+   key_auth = {
+     issuer   = nonsensitive(data.aws_ssm_parameter.key_issuer.value)
+     jwks     = nonsensitive(data.aws_ssm_parameter.key_jwks.value)
+     audience = "https://${local.api_hostname}"
+   }
+   # on each authenticated route: key_priority = <n lower than its priority>
+   ```
 
 A host that also serves WebSockets or other traffic you do not want behind
 CloudFront can skip the edge and keep the challenge in the server instead.
@@ -717,7 +739,9 @@ matching the MCP path **and** an `Authorization` header (`http_header`, value
 the same path without a token, and the server answers it with the 401 and
 `WWW-Authenticate` challenge. Every request carrying a token therefore passes
 jwt-validation before the server sees it. This path supports chat agents and
-signed-in users, not API keys, which the edge exchanges.
+signed-in users. For API keys, serve MCP on a second hostname behind the edge
+and list it in the app's `key_resources` in the ahara-auth registry; Arconis
+does this with `mcp.arconis.ahara.io` (`arconis/infrastructure/terraform/mcp.tf`).
 
 A browser or app client of the same product sends the same `resource` on the
 authorization and token requests, so its tokens pass the same rule. Products
