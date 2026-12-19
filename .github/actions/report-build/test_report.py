@@ -199,7 +199,87 @@ class ReportNormalizationTests(unittest.TestCase):
         self.assertIn("fn work", quality["sources"][0]["content"])
         self.assertEqual(len(quality["functions"][0]["metric_key"]), 64)
 
-    def test_post_json_reports_rejected_endpoint(self):
+    def test_disambiguates_same_line_colliding_findings(self):
+        quality_dir = self.root / ".ahara-ci-report" / "quality"
+        quality_dir.mkdir(parents=True)
+        (quality_dir / "metadata.json").write_text(
+            json.dumps({"qlty_version": "0.641.0", "status": "complete"})
+        )
+        (quality_dir / "files.json").write_text(json.dumps({"stats": []}))
+        (quality_dir / "functions.json").write_text(json.dumps({"stats": []}))
+        (quality_dir / "findings.json").write_text(
+            json.dumps(
+                [
+                    {
+                        "tool": "qlty",
+                        "driver": "structure",
+                        "ruleKey": "boolean-logic",
+                        "message": "Complex binary expression",
+                        "level": "LEVEL_MEDIUM",
+                        "language": "LANGUAGE_TYPESCRIPT",
+                        "category": "CATEGORY_STRUCTURE",
+                        "effortMinutes": 5,
+                        "location": {
+                            "path": "frontend/src/views/desk.ts",
+                            "range": {
+                                "startLine": 219,
+                                "endLine": 219,
+                                "startByte": 8266,
+                                "endByte": 8281,
+                            },
+                        },
+                    },
+                    {
+                        "tool": "qlty",
+                        "driver": "structure",
+                        "ruleKey": "boolean-logic",
+                        "message": "Complex binary expression",
+                        "level": "LEVEL_MEDIUM",
+                        "language": "LANGUAGE_TYPESCRIPT",
+                        "category": "CATEGORY_STRUCTURE",
+                        "effortMinutes": 5,
+                        "location": {
+                            "path": "frontend/src/views/desk.ts",
+                            "range": {
+                                "startLine": 219,
+                                "endLine": 219,
+                                "startByte": 8288,
+                                "endByte": 8300,
+                            },
+                        },
+                    },
+                ]
+            )
+        )
+
+        quality = REPORT.normalize_quality()
+        fingerprints = [item["fingerprint"] for item in quality["findings"]]
+        self.assertEqual(len(fingerprints), 2)
+        self.assertEqual(len(set(fingerprints)), 2)
+
+    def test_post_batches_respects_reduced_max_batch_bytes(self):
+        sent = []
+        items = [
+            {
+                "path": f"src/file_{idx}.ts",
+                "language": "typescript",
+                "content": "x" * 200_000,
+                "content_sha256": f"sha256:{idx}",
+            }
+            for idx in range(4)
+        ]
+
+        with mock.patch.object(
+            REPORT, "post_json", side_effect=lambda path, payload: sent.append(payload)
+        ):
+            REPORT.post_batches("quality_sources", "scan_id", "1:qlty", items)
+
+        self.assertEqual(len(sent), 2)
+        for payload in sent:
+            raw = json.dumps(payload, separators=(",", ":")).encode()
+            self.assertLessEqual(len(raw), REPORT.MAX_BATCH_BYTES)
+
+    def test_post_json_reports_rejected_endpoint_without_retrying_4xx(self):
         os.environ["WEBHOOK_URL"] = "https://ci.services.ahara.io"
         os.environ["INGEST_TOKEN"] = "test-token"
         error = urllib.error.HTTPError(
@@ -219,7 +299,35 @@ class ReportNormalizationTests(unittest.TestCase):
             ):
                 REPORT.post_json("/api/ci/batch", {"kind": "quality_files"})
 
+        self.assertEqual(urlopen.call_count, 1)
+
+    def test_post_json_retries_5xx_errors(self):
+        os.environ["WEBHOOK_URL"] = "https://ci.services.ahara.io"
+        os.environ["INGEST_TOKEN"] = "test-token"
+
+        def make_error(*_args, **_kwargs):
+            raise urllib.error.HTTPError(
+                "https://ci.services.ahara.io/api/ci/batch",
+                502,
+                "Bad Gateway",
+                {},
+                io.BytesIO(b"<html>502</html>"),
+            )
+
+        with (
+            mock.patch.object(
+                REPORT.urllib.request, "urlopen", side_effect=make_error
+            ) as urlopen,
+            mock.patch.object(REPORT.time, "sleep") as sleep_mock,
+        ):
+            with self.assertRaisesRegex(
+                RuntimeError,
+                r"POST /api/ci/batch failed: HTTP 502: <html>502</html>",
+            ):
+                REPORT.post_json("/api/ci/batch", {"kind": "quality_files"})
+
         self.assertEqual(urlopen.call_count, 3)
+        self.assertEqual(sleep_mock.call_count, 2)
 
 
 if __name__ == "__main__":

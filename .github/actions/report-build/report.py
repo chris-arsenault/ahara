@@ -14,8 +14,8 @@ from pathlib import Path
 ARTIFACT_ROOT = Path(".engineering-report")
 SOURCE_ROOT = Path(".")
 BATCH_SIZE = 200
-MAX_BATCH_BYTES = 800_000
-MAX_SOURCE_BYTES = 500_000
+MAX_BATCH_BYTES = 500_000
+MAX_SOURCE_BYTES = 350_000
 
 
 def read_json(path, default):
@@ -291,6 +291,7 @@ def normalize_quality():
         lambda: {"finding_count": 0, "debt_minutes": 0, "duplicated_lines": 0}
     )
     function_complexity_locations = defaultdict(list)
+    finding_occurrences = defaultdict(int)
     findings = []
     for finding in raw_findings:
         location = finding.get("location") or {}
@@ -317,9 +318,20 @@ def normalize_quality():
             "message": finding.get("message"),
             "structural_hash": properties.get("structural_hash"),
         }
-        fingerprint = hashlib.sha256(
+        base_fingerprint = hashlib.sha256(
             json.dumps(fingerprint_source, sort_keys=True).encode()
         ).hexdigest()
+        occurrence = finding_occurrences[base_fingerprint]
+        finding_occurrences[base_fingerprint] += 1
+        if occurrence == 0:
+            fingerprint = base_fingerprint
+        else:
+            fingerprint = hashlib.sha256(
+                json.dumps(
+                    {**fingerprint_source, "occurrence": occurrence},
+                    sort_keys=True,
+                ).encode()
+            ).hexdigest()
         category = clean_enum(finding.get("category"), "CATEGORY_")
         effort = int(finding.get("effortMinutes") or 0)
         value = finding.get("value")
@@ -473,7 +485,8 @@ def post_json(path, payload):
                     return
                 raise RuntimeError(f"HTTP {response.status}")
         except urllib.error.HTTPError as error:
-            if attempt == 2:
+            retryable = error.code >= 500 or error.code in (408, 429)
+            if not retryable or attempt == 2:
                 detail = error.read().decode(errors="replace").strip()
                 suffix = f": {detail}" if detail else ""
                 raise RuntimeError(
