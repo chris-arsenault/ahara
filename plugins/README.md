@@ -12,7 +12,7 @@ checks your account permissions when you connect.
 | [arconis-delivery](arconis-delivery/.mcp.json) | Plan work, edit design documents and review handoffs | Ahara account |
 | [pathiel](pathiel/.mcp.json) | Build courses, explore readings and take assessments | Ahara account |
 | [vellum-and-vector](vellum-and-vector/.mcp.json) | Generate worlds and edit maps | Ahara account |
-| [voltaflora](voltaflora/.mcp.json) | Design synth patches, sequence patterns and render audio | Ahara account |
+| [voltaflora](voltaflora/.mcp.json) | Design synth patches, sequence patterns and use the [songwriting skill](voltaflora/skills/songwriting/SKILL.md) to audition and export takes | Ahara account |
 | [tastebase](tastebase/.mcp.json) | Manage recipes and reading recommendations | Tastebase grant |
 | [yarnomancy](yarnomancy/.mcp.json) | Storyboard interactive fiction and revise scenes | Yarnomancy grant |
 | [sulion](sulion/.mcp.json) | Manage repository plans and datasets | Sulion owner |

@@ -45,7 +45,7 @@
     {
       "name": "voltaflora",
       "source": "./plugins/voltaflora",
-      "description": "Design synth patches, sequence patterns and render audio with Voltaflora Seedbank."
+      "description": "Design synth patches, develop songs and loops by ear, and render MP3s with Voltaflora Seedbank."
     },
     {
       "name": "yarnomancy",
