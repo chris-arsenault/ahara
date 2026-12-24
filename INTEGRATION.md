@@ -472,6 +472,7 @@ Existing allocations:
 | 474–476 | api.rolling-local.ahara.io | rolling-local |
 | 478–483 | api.pathiel.ahara.io | pathiel |
 | 488–494 | api.voltaflora.ahara.io | voltaflora |
+| 550–554 | api.yarnomancy.ahara.io | yarnomancy |
 
 Do not reuse a priority. Search every sibling project's Terraform immediately
 before assigning a new one; listener priorities are shared across repositories.
