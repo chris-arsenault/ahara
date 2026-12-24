@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "excella-bidcraft": {
+      "type": "http",
+      "url": "https://excella-bidcraft.com/mcp"
+    }
+  }
+}

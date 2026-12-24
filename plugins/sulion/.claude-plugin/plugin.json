@@ -1,0 +1,10 @@
+{
+  "name": "sulion",
+  "displayName": "Sulion Plan",
+  "version": "1.0.0",
+  "description": "Read and edit repository plans, inspect their history and manage datasets in Sulion. Owner access required.",
+  "author": {
+    "name": "Chris Arsenault"
+  },
+  "license": "MIT"
+}

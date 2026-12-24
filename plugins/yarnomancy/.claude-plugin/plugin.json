@@ -1,0 +1,10 @@
+{
+  "name": "yarnomancy",
+  "displayName": "Yarnomancy",
+  "version": "1.0.0",
+  "description": "Storyboard interactive stories, revise scenes and discuss drafts in Yarnomancy. Requires an Ahara access grant.",
+  "author": {
+    "name": "Chris Arsenault"
+  },
+  "license": "MIT"
+}

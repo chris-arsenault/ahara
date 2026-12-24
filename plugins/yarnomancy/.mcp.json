@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "yarnomancy": {
+      "type": "http",
+      "url": "https://api.yarnomancy.ahara.io/mcp"
+    }
+  }
+}

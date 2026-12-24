@@ -8,6 +8,7 @@ working across repositories and client environments.
 
 | What brings you here? | Start with |
 | --- | --- |
+| Connect Claude or Codex to a hosted service | [Browse the MCP marketplace and install plugins](plugins/README.md) |
 | Agent choosing guidance for the current task | [Agentic engineering practice](docs/agentic-engineering.md): select the relevant guide; the collection is not a startup reading list |
 | Human looking for the experience behind the practice | [What has worked for me](docs/working-with-coding-agents.md): optional background, outside the agent reading path |
 | Integrating or operating one of my Ahara projects | [Platform integration](INTEGRATION.md) and [platform architecture](docs/architecture.md) |

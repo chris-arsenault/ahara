@@ -1,0 +1,10 @@
+{
+  "name": "arconis-delivery",
+  "displayName": "Arconis Delivery",
+  "version": "1.0.0",
+  "description": "Plan project work, edit design documents and review handoffs in Arconis Delivery.",
+  "author": {
+    "name": "Chris Arsenault"
+  },
+  "license": "MIT"
+}

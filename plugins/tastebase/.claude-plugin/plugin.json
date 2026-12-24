@@ -1,0 +1,10 @@
+{
+  "name": "tastebase",
+  "displayName": "Tastebase",
+  "version": "1.0.0",
+  "description": "Save recipes and manage book and publication recommendations in Tastebase. Requires an Ahara access grant.",
+  "author": {
+    "name": "Chris Arsenault"
+  },
+  "license": "MIT"
+}

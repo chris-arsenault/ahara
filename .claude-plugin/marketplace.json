@@ -1,0 +1,56 @@
+{
+  "name": "ahara",
+  "owner": {
+    "name": "Chris Arsenault"
+  },
+  "metadata": {
+    "description": "Hosted MCP connections for creative work, learning and project planning. Each service manages its own access."
+  },
+  "plugins": [
+    {
+      "name": "arconis",
+      "source": "./plugins/arconis",
+      "description": "Create diagrams, wireframes, drawings and slide decks in shared Arconis workspaces."
+    },
+    {
+      "name": "arconis-delivery",
+      "source": "./plugins/arconis-delivery",
+      "description": "Plan project work, edit design documents and review handoffs in Arconis Delivery."
+    },
+    {
+      "name": "excella-bidcraft",
+      "source": "./plugins/excella-bidcraft",
+      "description": "Draft proposals, trace supporting evidence and review submissions in AleXandria. Requires a collaborator invitation."
+    },
+    {
+      "name": "pathiel",
+      "source": "./plugins/pathiel",
+      "description": "Explore readings, build courses and check your understanding with Pathiel assessments."
+    },
+    {
+      "name": "sulion",
+      "source": "./plugins/sulion",
+      "description": "Read and edit repository plans, inspect their history and manage datasets in Sulion. Owner access required."
+    },
+    {
+      "name": "tastebase",
+      "source": "./plugins/tastebase",
+      "description": "Save recipes and manage book and publication recommendations in Tastebase. Requires an Ahara access grant."
+    },
+    {
+      "name": "vellum-and-vector",
+      "source": "./plugins/vellum-and-vector",
+      "description": "Generate fictional worlds and edit maps from continents to settlements in Vellum & Vector."
+    },
+    {
+      "name": "voltaflora",
+      "source": "./plugins/voltaflora",
+      "description": "Design synth patches, sequence patterns and render audio with Voltaflora Seedbank."
+    },
+    {
+      "name": "yarnomancy",
+      "source": "./plugins/yarnomancy",
+      "description": "Storyboard interactive stories, revise scenes and discuss drafts in Yarnomancy. Requires an Ahara access grant."
+    }
+  ]
+}

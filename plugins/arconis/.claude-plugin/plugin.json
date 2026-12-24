@@ -1,0 +1,10 @@
+{
+  "name": "arconis",
+  "displayName": "Arconis Draw",
+  "version": "1.0.0",
+  "description": "Create diagrams, wireframes, drawings and slide decks in shared Arconis workspaces.",
+  "author": {
+    "name": "Chris Arsenault"
+  },
+  "license": "MIT"
+}

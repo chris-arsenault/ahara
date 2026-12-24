@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "vellum-and-vector": {
+      "type": "http",
+      "url": "https://api.maps.ahara.io/mcp"
+    }
+  }
+}

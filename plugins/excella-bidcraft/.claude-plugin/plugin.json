@@ -1,0 +1,10 @@
+{
+  "name": "excella-bidcraft",
+  "displayName": "Excella Bidcraft",
+  "version": "1.0.0",
+  "description": "Draft proposals, trace supporting evidence and review submissions in AleXandria. Requires a collaborator invitation.",
+  "author": {
+    "name": "Chris Arsenault"
+  },
+  "license": "MIT"
+}

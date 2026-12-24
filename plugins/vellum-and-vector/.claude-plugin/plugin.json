@@ -1,0 +1,10 @@
+{
+  "name": "vellum-and-vector",
+  "displayName": "Vellum & Vector",
+  "version": "1.0.0",
+  "description": "Generate fictional worlds and edit maps from continents to settlements in Vellum & Vector.",
+  "author": {
+    "name": "Chris Arsenault"
+  },
+  "license": "MIT"
+}

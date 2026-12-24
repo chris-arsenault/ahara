@@ -1,0 +1,10 @@
+{
+  "name": "voltaflora",
+  "displayName": "Voltaflora",
+  "version": "1.0.0",
+  "description": "Design synth patches, sequence patterns and render audio with Voltaflora Seedbank.",
+  "author": {
+    "name": "Chris Arsenault"
+  },
+  "license": "MIT"
+}

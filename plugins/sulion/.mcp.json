@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "sulion": {
+      "type": "http",
+      "url": "https://sulion.services.ahara.io/mcp"
+    }
+  }
+}

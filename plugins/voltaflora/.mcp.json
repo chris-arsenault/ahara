@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "voltaflora": {
+      "type": "http",
+      "url": "https://api.voltaflora.ahara.io/mcp"
+    }
+  }
+}
