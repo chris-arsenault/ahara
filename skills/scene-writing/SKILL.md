@@ -12,7 +12,7 @@ writing guides and comments take priority over this method wherever they differ.
 
 In Yarnomancy, one `prepare_scene` call returns the card, the scenes on either side, the writing guides,
 the plans that use the scene, comments, and `knowledge`: what the audience and each character know or are
-still wondering on arrival. Add `read_character` the first time you write for a speaker. Use
+still wondering on arrival. For later scenes, pass `guides` as false. Add `read_character` the first time you write for a speaker. Use
 `read_experience` when you have not yet read the story up to this point. With plain files, read the
 equivalents.
 

@@ -57,6 +57,8 @@ For every beat, write:
 - **Where the tension comes from**: a question the audience cannot answer, a danger they can see and the
   character cannot, or two things the character wants and can only have one of.
 - **What it sets up or pays off.**
+- **What made it happen**: an earlier beat, often in another thread. "And then" between two beats means one
+  of them may not belong.
 
 After a tense beat, let some of the tension carry into the next one. Resolve one question and leave
 another open.
@@ -76,6 +78,10 @@ List every question and promise with where it opens and where it closes. Then ch
 In Yarnomancy, use one `arrange_storyboard` call. Preview it when it rearranges existing cards:
 
 - Arcs for how people change, Threads for questions and secrets, Events for what happened in the world.
+- One beat for each moment. When it matters to several threads, list the others in `threads` so that they
+  meet there. Copies of the same moment hide the connection.
+- `because` on each beat, naming the earlier beats that led to it. Look first for causes in another
+  thread, since threads that never affect each other read as separate stories.
 - Beats with `role` and `question` where they raise, hint at, answer or need something, and `learner`
   when a character is the one finding out.
 - Scene cards in story order with a title, a one-sentence `synopsis` and a `purpose`.
