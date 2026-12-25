@@ -5,129 +5,187 @@ description: Design, plant, time and write twists, reveals, secrets, clues and m
 
 # Twists and reveals
 
-A reveal gives the audience something they were missing. A twist shows that something they believed was
-wrong. Both work when the new truth explains more than the old one did, and changes what people do next.
-The author's writing guides and decisions take priority over this method.
+A reveal supplies something the audience was missing. A twist also shows that something they believed was
+wrong. Either one satisfies when it makes better sense of what came before, and the cognitive scientist
+Vera Tobin puts much of the pleasure in that looking back. The author's writing guides and decisions take
+priority over this method.
 
-## 1. State the truth
+Use `story-threads` for weaving several mysteries together, `scene-writing` for the dialogue of the reveal
+scene, and `blind-reading` for testing on fresh readers. The people behind this method are listed in
+`references/sources.md`.
 
-In Yarnomancy, use `read_guides`, `read_plans` for what is hidden and where it comes out, and
-`read_experience` for what the audience has actually been shown. With plain files, read the story up to
-the reveal as the audience would.
+## 1. Write down the truth and the false belief
 
-Write in plain sentences:
+In Yarnomancy, read `read_guides`, `read_plans` for what is hidden and `read_experience` for what the audience
+has actually been shown. With plain files, read the story up to the reveal.
 
-- **What is really true**, as a sequence of events with causes, including what each person involved did
-  and why.
-- **What the audience believes instead**, and what makes that a reasonable thing to believe.
-- **Who knows the truth**, who suspects, and who is lying. Give each a reason to keep quiet that would
-  still hold if there were no audience.
-- **What changes when it comes out**: a decision, a relationship, what an earlier scene meant.
+Then write, in plain sentences:
 
-If the last answer is only "the audience is surprised", find what it costs someone or choose a different
-truth. The value of a twist is in the scenes after it.
+1. **What really happened**, in order, with each person's reasons.
+2. **What the audience will believe instead**, as a complete account that explains the same facts. If you can
+   only write "they don't know who did it", you have an open question, which is a mystery and not yet a twist.
+3. **Who in the story believes the false account**, and why a sensible person would.
+4. **What question the audience would have to ask to find the truth.** Howard Tayler plans from this. The work
+   of hiding is keeping that question from occurring to them.
+5. **What the truth changes**: a decision, a relationship, a danger. If the answer is only "they are
+   surprised", change the truth or tell it early. Dan Wells's test is whether the story could be told without
+   the twist's consequences.
 
-## 2. Choose who knows, and when
+A story does not need a twist. Brandon Sanderson warns that adding one to a book that promised its readers
+something else can ruin it, and that raising the stakes often does more.
 
-| The audience | They feel | Suits |
+## 2. Decide who knows, and when
+
+Decide this separately for each secret. Hitchcock's rule is to inform the audience whenever possible, because
+a danger they know about holds them for the whole scene and a surprise lasts seconds. His exception is a twist
+that is itself the high point of the story.
+
+| Choice | Choose it when | What you then have to write |
 | --- | --- | --- |
-| Knows before the character | Dread, or impatience for them to find out | Betrayal, danger, a painful truth |
-| Knows there is a secret | Curiosity | Mystery, a guarded past |
-| Learns with the character | Shock, shared discovery | A truth that changes who the character is |
-| Knows less than the character | Suspicion, then reassessment | An unreliable teller, a hidden plan |
+| The audience knows before a character | Someone they care about is in danger from the truth, or its discovery will hurt | Near-discoveries, and doubt about how the person will react |
+| The audience knows something is hidden | The question is interesting before it is answered | Steady progress: answers, eliminated possibilities, better questions |
+| The audience does not know anything is hidden | The truth changes the meaning of scenes they have already enjoyed | A false account that is a good story in its own right |
 
-Consider telling them early. A surprise lasts for a moment, while knowing what a character does not can
-hold a whole act. Choose surprise when the change in meaning is worth more than the suspense given up.
+These can be combined. Rian Johnson found that a whodunit which only gathers clues towards a final surprise
+has a weak engine. *Knives Out* shows characters' lies early, follows someone under threat, and still keeps an
+explanation for the end. When the middle of a mystery sags, give away one secret that endangers a sympathetic
+person, and keep another.
 
-When the audience follows someone's thoughts closely and that person knows the secret, hiding it can feel
-like cheating. Show them avoiding the subject, change whose view we follow, or let the audience know.
+When the viewpoint character knows the secret, tell the audience, move to someone else's view, or have the
+narration omit it in sentences that are true both ways. `references/hiding-clues.md` covers the last two.
 
-## 3. Build the false belief
+## 3. Make the false belief convincing
 
-The audience should form the wrong belief themselves, from true things:
+Mislead through people and true events. The narration may omit, but it does not state what is false.
 
-- Show a real event that has two explanations, and let the ordinary one come first.
-- Let a character believe the wrong thing sincerely, and act on it.
-- Answer the question the audience is asking with something true and incomplete.
-- Make the false version matter, with its own scenes and consequences.
+- **Let a character be honestly mistaken**, and let the audience adopt the mistake. The author can correct a
+  character later without having lied. Tobin's example is *As I Lay Dying*, where Jewel's family assume that
+  he goes out at night to a lover, and he is working to buy a horse.
+- **Put the false idea in early.** People adjust from a first explanation and rarely discard it.
+- **Have people take it for granted.** A claim inside a question or a passing remark is examined less than one
+  that is asserted. "Did he leave before the quarrel?" establishes a quarrel.
+- **Support it twice, independently.** Teller describes using a second trick that seems to rule out the method
+  of the first.
+- **Offer a wrong answer for the suspicious.** Magicians use false solutions because someone who has an answer
+  stops searching and forgets the alternatives. Sanderson's version is to let the audience notice a suspect
+  whom the characters have overlooked, then clear that person later.
 
-A character may lie when they have a reason to. The narration and the pictures may leave things out, and
-should not state what is false.
+Give everyone important a reason to be in the story besides the twist. Otherwise the person with no other
+purpose is the obvious answer.
 
-## 4. Plant the clues
+**Choose false trails by who is doing the solving.** Prose and film can use them freely, because the story
+carries the audience on. Justin Alexander advises against adding them when players must solve the mystery to
+continue, since players invent their own and defend them. If you use one there, disprove it beyond doubt.
 
-List what the audience would need in order to work it out. For anything they must reach or accept, plant
-at least three clues of different kinds: something seen, something said, and something a person does that
-does not quite fit.
+## 4. Plan the clues in a ledger
 
-Hide each clue in plain view:
+List each conclusion the audience must reach or accept, including the small ones. Under each, list its clues:
 
-- Give it another job in its scene, as a joke, a piece of character, or an obstacle.
-- Put it before or beside something that takes more attention.
-- Give it an explanation that satisfies for now.
-- Separate two halves that mean something only together.
+| Clue | Where | What it seems to mean | What it means | What draws the eye instead |
+| --- | --- | --- | --- | --- |
 
-A clue nobody could notice does not count. The audience should remember it at the reveal without needing
-to be shown it again. If someone in the story ought to have noticed, decide why they did not, or let them
-notice and be wrong about it.
+Every clue needs an entry in the third column. Robert McKee asks that a setup have one meaning when first seen
+and a second, more important one afterwards. A clue that is merely odd announces itself.
 
-Check the hidden people in every earlier scene. Knowing what they know, would they have said and done
-exactly this? Their behaviour must make sense both ways.
+- **How many.** Use at least three for each conclusion. When players must work it out, three clues are three
+  chances: Alexander expects them to miss one, ignore one and misread one. Put them where different choices
+  lead. When the story will tell them anyway, three mentions make it feel prepared, a rule Sanderson passes on
+  from his own teacher. He and Wells add the missing ones in revision.
+- **How visible.** Clues must be faint enough to pass and firm enough to be remembered. McKee puts the common
+  failure as preparing the obvious too much and the unusual too little, so prepare the strangest part most.
+
+Then write each clue into its scene. Open `references/hiding-clues.md` when drafting or revising the actual
+lines: it has eleven ways to bury information in a sentence or scene, with examples.
+
+### Worked example: the vase in *Hallowe'en Party*
+
+This follows Catherine Emmott and Marc Alexander's analysis of Christie, and gives away the ending. Mrs Drake
+drowned a child in a bucket and was soaked, so she dropped a full vase over herself in front of a witness to
+explain her wet clothes.
+
+- **Planted.** The witness, whom Poirot finds shrewd, describes the whole incident. The water is mentioned
+  once, just before the vase smashes. They then talk for over a page about what might have startled Mrs Drake,
+  which makes her look like someone who saw the murderer.
+- **Kept apart.** The wetness of the murder is pages away, and nobody connects the two. When Poirot mentions
+  the accident later, he speaks of the broken vase and leaves out the water.
+- **Revealed.** Poirot says he wanted someone who was wet and should not have been. "Wet" and "water" are now
+  repeated, and the other details are gone.
 
 ## 5. Time it
 
-Place the reveal:
+- **Establish what is normal first.** An early version of *Outer Wilds* opened with an object crashing into
+  the player's village. It raised little curiosity, because players did not yet know the village.
+- **Plant before the mystery begins, or just after a climax or a joke**, when attention is low. Magicians do
+  the secret work at these moments, and leave time between it and the effect so that details are forgotten.
+- **Space large reversals further apart as you go, and make them bigger.** In Ely, Frankel and Kamenica's
+  mathematical model of suspense, reversals become rarer and larger, and there are few in total. It is a model
+  and not a study of readers, so use it only to question a plan.
+- **Put the reveal where its consequences have room.** When most of the interest is in what people do with the
+  truth, move it to the middle. Keep it for the end when it completes the meaning of everything before it.
+- **Answer long mysteries before they outgrow any answer.** Sanderson worries about this in long series, and
+  prefers readers to begin wondering about a deep secret only shortly before it is answered.
 
-- after the audience has begun to want it, or has settled into the false belief
-- when it makes the current situation harder, at the worst moment for someone
-- before a decision it affects, with room for that decision to follow
-- soon after an attentive audience would work it out, since waiting much longer makes the characters look
-  slow
+## 6. Write the scene where it comes out
 
-Separate large reveals so that each can have its effect. If several depend on each other, let each answer
-open the next question.
+**Choose how the truth emerges.** Aristotle's ranking is still a useful order to try, from best to worst:
 
-## 6. Write the reveal
+1. The events themselves force it out, because someone does something natural for another reason. In *Oedipus*
+   a messenger brings news meant to reassure the king, and it exposes him.
+2. Someone reasons it out.
+3. Someone is reminded, and their reaction gives them away.
+4. Someone announces it because the plot needs them to.
+5. A token or a scar proves it. This improves when an incident brings it to light unplanned.
 
-1. **Have it cost someone something.** The truth comes out because a person acts: they choose to tell,
-   are caught, find it by trying, or give it away through a mistake. Prefer this to a villain explaining,
-   or a letter found by luck.
-2. **Let the audience arrive a moment early.** Give the last piece, then a beat in which it can be put
-   together, before anyone says it.
-3. **Then say it plainly.** Use one clear sentence with ordinary words. A reveal that is only hinted at
-   leaves people unsure whether it happened.
-4. **Stay with the reaction.** The person most affected may deny it, ask something small and practical, or
-   understand something else first. Give this more room than the information.
-5. **Follow with an action** that would have made no sense before.
+He also thought it strongest when the discovery and the reversal of fortune are the same moment. Look for the
+version of the scene in which learning the truth is what ruins or saves the person.
 
-Leave the full explanation until someone needs it, and then give only the parts still missing. Avoid a
-tour of the clues.
+**Then draft in this order:**
 
-In a comic, put it straight after a page turn. In a game, let the player do the thing that uncovers it,
-and make sure every route provides what is needed to understand it.
+1. Begin with someone wanting something else from the scene.
+2. Give the last missing piece, and let the audience connect it if they can.
+3. Have someone state the truth once in a plain, complete sentence. The audience should be able to repeat it.
+4. Bring back the two or three earlier moments whose meaning has changed. Name the detail that was passed
+   over, and drop the details that hid it. Showing them again is legitimate, as *The Sixth Sense* does. Stop
+   when the new account is clear.
+5. Give the most affected person a reaction that belongs to them. If the audience has guessed, this is what
+   they are waiting for: Mary Robinette Kowal builds the tension on how the character will take it.
+6. End with an action or decision that the truth causes. McKee's turning points produce surprise, curiosity
+   about why, insight, and a new direction, and a reveal without the last one goes flat.
 
-## 7. Check it both ways
+**Check the explanation slowly.** Confident phrasing, several proofs in quick succession and a confession can
+make weak reasoning feel certain. Read each step alone and ask whether it follows. Ronald Knox wanted the
+detective's whole chain of thought audited at the end, and luck or intuition never to supply a link.
 
-1. **First time.** Read only up to the reveal. In Yarnomancy, set up a `blind-reading` with a stop before
-   the reveal and one after it. You know the answer, so your own reading cannot test this. Look for
-   confident correct guesses long before it, and for confusion after it.
-2. **Second time.** Read from the start knowing the truth. Every earlier scene should still make sense,
-   and some should mean more.
-3. **Without the surprise.** Suppose the audience guessed. The scene should still be worth reading for
-   what it does to the people in it.
+**In a comic**, both facing pages are seen at once. Build tension on one spread and put the reveal after the
+page turn, usually early on the next left-hand page. See `comic-storyboarding`. **In a game**, make the twist
+about something the player did or assumed, as *BioShock* does with the player's habit of obeying instructions.
 
-| What happened | Look at |
-| --- | --- |
-| Guessed too early | A clue with no other job, a missing alternative, or too long a wait |
-| "That came from nowhere" | Clues that were too faint, or all in one place |
-| "So what?" | What changes afterwards, and who pays |
-| Confusion | The truth itself, which may need simplifying, or the plain sentence, which may be missing |
-| "That was a cheat" | Narration that lied, or a person whose earlier behaviour no longer fits |
+## 7. Write the aftermath
 
-A few people guessing correctly means the clues are fair. Keep the twist, and avoid making it senseless
-in order to surprise them.
+Go through everyone who believed the false account. For each, write what they now know about someone else,
+what they regret having done, and what they do next. The payoff should set up the next problem, as Vader's
+admission does when Luke has to answer it. Then correct every later scene in which somebody still behaves as
+they did before.
 
-## 8. Save
+## 8. Test and diagnose
+
+You know the answer, so clues look plainer to you than they are. Use these tests, then a `blind-reading` with
+stops before and after the reveal.
+
+- **Remove the distraction.** Delete the false trail from a copy. The clues should now point at the truth. If
+  they do not, there are too few.
+- **Reread it knowing the truth.** Every line by someone who knew must fit what they knew and
+  wanted. Knox adds that the author must not show the guilty person privately puzzled by the crime.
+- **Assume they guessed.** The scene should still work for what it does to these people.
+
+When a reader has already reported a problem, or you are asked to fix an existing reveal, open
+`references/diagnosing.md`, which goes from the complaint to its likely cause and first repair.
+
+If some readers guess and most do not, leave it alone. Studies of spoilers disagree: one well-known pair found
+that knowing the ending helped, and most others found a loss or no effect. Protect the surprise, but do not
+damage a sound story in order to outwit everyone.
+
+## 9. Save
 
 In Yarnomancy, record it so that others can write around it:
 
@@ -138,11 +196,13 @@ In Yarnomancy, record it so that others can write around it:
 - `destination` for the scene, and `passages` for the exact lines that carry the clue.
 
 `prepare_scene` then shows who knows what on arriving at each scene, and `check_story` finds a scene that
-needs the answer too early on some route. Tell the author where the truth is recorded, and keep it out of
-anything the audience can read before the reveal.
+needs the answer too early on some route. With plain files, save the truth and the ledger beside the draft.
+Tell the author where the truth is recorded, and keep it out of anything the audience can read before the
+reveal.
 
 ## Finished when
 
-- The truth explains earlier moments better than the false belief did.
-- Someone acts differently because of it in the very next scenes.
-- A first-time reader is surprised or dreading it, and can say afterwards what they missed.
+- The truth explains the earlier events better than the false account did, and no narration was false.
+- Every conclusion has its clues in the ledger, each with an innocent meaning.
+- The truth is stated once in words a reader could repeat, and somebody acts differently because of it.
+- A fresh reader has been tried, or the report says that none has.

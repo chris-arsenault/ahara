@@ -5,106 +5,161 @@ description: Create or deepen a character for a story, game or comic, covering w
 
 # Character writing
 
-Build a person whose choices could not be handed to anyone else in the cast. The author's writing guides
-and decisions take priority over this method.
+Know a person precisely enough to predict what they would do in a situation nobody has planned, and give
+them choices that show it. The author's writing guides and decisions take priority over this method.
+
+Open [references/voice.md](references/voice.md) when writing voice notes, or when two speakers sound alike.
+[references/sources.md](references/sources.md) lists where the advice comes from.
 
 ## 1. Gather
 
-In Yarnomancy, use `read_guides`, `read_world` for the place they come from, and `read_character` for
-anyone who already exists. It returns their profile, relationships and every line they have spoken. With
-plain files, collect the same things.
+In Yarnomancy, use `read_guides`, `read_world` for the place they come from, and `read_character` for anyone
+who already exists. It returns their profile, relationships and every line they have spoken. With plain
+files, collect the same things.
 
-Separate what the story has already shown from what is only in notes. What the audience has seen is
-fixed. Notes can change.
+Separate what the story has already shown from what is only in notes. The audience has seen the first, so it
+is fixed. Notes can change.
 
-Find the job the story needs done, such as someone to oppose the plan. Then set it aside: the job says why
-the character is in the story, and the person still has to be invented.
+Decide how much person the part needs. E. M. Forster held that a complex novel needs flat characters, built
+round one idea, as well as round ones, who can surprise us convincingly. Elizabeth Bowen measured a
+character's importance by how many different things they might plausibly do next.
 
-## 2. Find the person
+- **Lead, opponent, close companion:** all the steps below.
+- **Supporting part:** a precise sentence (step 2), one relationship (step 4) and a voice.
+- **Walk-on:** one definite attitude to what is happening. A full history here draws attention from the
+  people who need it.
 
-Answer in full sentences, with particulars from this world:
+## 2. Find the precise sentence
 
-1. **What do they want now?** Something they could get or lose within the story.
-2. **What are they afraid would happen without it?**
-3. **What do they believe about people or themselves that is partly wrong?** Name the event that taught
-   it to them, and why it was a reasonable lesson at the time.
-4. **What do they do when they are under pressure?** One habit that has worked before and will now cause
-   trouble.
-5. **What are they good at**, and what does being good at it make them notice first in a room?
-6. **What do they enjoy?** People who only suffer or only serve the plot are hard to love.
-7. **What would they refuse to do**, and what might make them do it?
+Will Storr's test for a character's flaw is whether it is exact enough to imagine the person in any
+situation. "Controlling" fails, because there are a million ways to be controlling. He admires a newspaper's
+line about a politician who always thinks she is the only adult in the room.
 
-The first answers that arrive are usually the ones that belong to the type: the gruff mechanic, the wise
-grandmother. Write three answers to the questions that matter most and choose the one that fits this
-person and would surprise someone who knew only their role.
+1. Write five candidate sentences of the form "They think that ..." or "They always ...". Set aside any that
+   would fit most people in the same job or role. First answers usually describe the type.
+2. Test each one by asking what it makes this person do at a wedding, in a queue and when they are praised.
+   Keep the sentence that gives three definite and different answers.
+3. Say what the belief has done for them. It has worked, or they would have dropped it.
+4. Add a want that can be won or lost within the story, and what stands in the way. Uta Hagen has actors set
+   wants at three sizes: for the whole life, for this scene and for this moment.
 
-Look for two true things that pull against each other, such as a careful engineer who is reckless about
-her own health. Give both the same cause where you can, so that they read as one person.
+Then fill in the rest of the person. Dan McAdams describes personality at three levels, and a profile that
+stops at the first gives a writer little to use:
 
-A wound explains a person only in part. Give them opinions, tastes and plans that have nothing to do
-with it.
-
-## 3. Turn traits into behaviour
-
-An adjective in a profile gives a writer nothing to put on the page. For each important trait, write
-something the audience could see or hear:
-
-| Profile says | The audience sees |
+| Level | What to write |
 | --- | --- |
-| Generous | Gives away the good gloves, then complains all day about cold hands |
-| Proud | Corrects the map before thanking the person who brought it |
-| Grieving | Still cooks for four, and has a story ready about why |
+| Broad traits | Two or three at most: outgoing, anxious, orderly |
+| Habits tied to a role, place or time | What they are like only with family, only at work, only this year: goals, values, ways of coping |
+| The story they tell about their life | How they explain becoming who they are, and what that account leaves out |
 
-Then put them in three situations: they get what they want, someone they love is wrong in public, and
-they are caught out. Write what they do in each. If another member of the cast would do the same, the
-character needs more work.
+The middle level does most of the work on the page. Someone who is bossy only with their children is more
+particular than someone who is bossy.
 
-## 4. Place them among the others
+**Use the past sparingly.** Michael Hauge builds a lead from a wound, the belief it taught and the mask that
+belief produces. K. M. Weiland looks for the same false belief through its symptoms, such as guilt, fear or
+a secret. This suits a story about someone giving up a defence. Parul Sehgal objects that explaining a
+person by their trauma reduces them to it. So keep the belief exact, put its origin on the page only where
+it changes a choice, and give them tastes, skills and opinions the origin does not explain.
 
-A person is different with each person they know. For each important relationship write:
+## 3. Put the person under pressure
 
-- what each wants from the other, and whether the other knows
-- what they disagree about, with a good case on both sides
-- how they behave together that they do not behave with anyone else
-- something that happened between them before the story
+Robert McKee separates characterization, meaning everything observable about someone, from true character,
+which shows only in choices made under pressure. Truth told when nothing is at stake reveals little.
 
-Compare the whole cast. Two characters who want the same thing in the same way can be combined or set
-against each other. Give an opponent the same care as the lead: they are acting well by their own account.
+1. **Turn each trait into behaviour.** "Generous" becomes "gives away the good gloves, then mentions her
+   cold hands all day".
+2. **Write three choices of rising cost** in which the person can keep only one of two things they value.
+   Say what they choose and how they explain it to themselves.
+3. **Look for the contradiction.** McKee finds a main character dull when they prove to be exactly what they
+   seemed. Let a costly choice show something the surface did not, and trace both to the precise sentence so
+   that they belong to one person.
+4. **Speak for them as "I".** Hagen asks actors to justify a character and leave the judging to others,
+   especially with an antagonist. Write the opponent's reasons in the first person until they are reasons
+   you could act on.
+
+Now draft half a page of them doing something ordinary with another person. Bowen thought characters are
+found more than made. When the draft does something truer than the profile, change the profile.
+
+## 4. Build the cast by comparison
+
+John Truby calls it a mistake to create the lead and the others separately, because each is defined by
+comparison with the rest. Lajos Egri compared casting one type to an orchestra of nothing but drums.
+
+1. Give the whole cast the same problem, the one the story is about. Write what each would do in one line.
+   Where two lines match, combine the people or change one of them.
+2. Check that the main opponents cannot simply compromise. Find what each would have to give up about
+   themselves in order to agree.
+3. For each important pair, use Hagen's questions. Who leads and who follows, and in which areas: work,
+   money, home, love? Is that open or hidden? What does each wrongly assume about the other? Do both see the
+   relationship the same way? Which habit of the other's delights them, and which grates?
+4. Note status. Keith Johnstone treats it as something people do to each other moment by moment, separate
+   from rank, so a servant can play high to a master. Give each person a status they are comfortable in and
+   someone who can knock them out of it. Start with small gaps, which Johnstone uses to make actors watch
+   each other closely.
+5. Give people dealings with each other that do not pass through the lead, and routines that go on when the
+   lead is elsewhere. Hannah Nicklin built the game *Mutazione* this way.
+
+Watch for a cast in which everyone gets along. In one study of science fiction, casts written by language
+models were more tightly connected and more friendly than human ones. Check that at least one relationship
+is truly bad, one is lopsided, and some people have little to do with each other.
 
 ## 5. Find the voice
 
-Voice comes from what a person pays attention to and what they are trying to do to the listener. Accent
-and catchphrases are the smallest part. Decide:
+Work from the largest difference to the smallest, because changing vocabulary alone leaves everyone thinking
+the same thoughts:
 
-- **What they talk about** when free to choose, and what they steer away from.
-- **How they build a sentence**: whether they circle, explain, qualify, tell a story, or go straight in.
-- **How they ask for something**, refuse, apologise, and show affection.
-- **Where their comparisons come from**: their work, home, faith, childhood.
-- **What makes them funny**, on purpose or by accident.
-- **What changes** when they are frightened, lying, or with someone they trust.
+1. **What they notice and what they avoid.**
+2. **What they usually do to a listener:** reassure, test, correct, recruit, entertain, seek permission.
+3. **How they take turns:** whether they overlap or wait, ask or volunteer, return to a dropped subject or
+   let it go, make a point by telling a story or by stating it.
+4. **The small words they lean on.** Jonathan Culpeper found that Juliet uses "if", "yet" and "or" unusually
+   often for her play, and reads it as constant anxiety.
+5. **Length and shape of sentences**, and how both change with fear, anger and particular people.
+6. **What a joke from them would sound like**, a test John August credits to Jane Espenson.
+7. **Work words, idiom and accent**, used lightly.
 
-Write each of them answering the same awkward question in four or five sentences. Remove the names and
-see whether the speakers can be told apart. Where they cannot, change what each one is concerned with
-before changing their vocabulary.
+Here three people answer the same question from a ferry owner: "Did you know the boat hadn't been
+inspected?" The example was written for this skill.
 
-Keep every voice capable of ordinary connected speech. A character built from fragments, or from one
-verbal tic, wears out within a few scenes.
+> **Halina, accounts clerk:** I knew the certificate had run out, yes. It ran out on the ninth, I wrote to
+> the yard on the tenth, and I have the letter if you'd like to see it. They offered us the twentieth. I
+> suppose I should have told you then, because you had already sold the tickets.
+>
+> **Anselm, skipper:** Everybody on that quay knew. You walked past her on the slip for a fortnight and
+> asked me whether the paint was dry. What did you think she was up there for?
+>
+> **Rui, deckhand:** I'd heard something from the lads at the yard, but I thought it was only the life
+> rafts. Is Halina in trouble over this? She did try to tell you on the Friday, and you were on the phone to
+> your brother.
 
-## 6. Plan the change
+Halina's precise sentence is "She thinks that if she explains a thing fully enough, nobody can be angry with
+her." So she gives dates, offers proof and puts the real admission last. Anselm turns a question about
+himself into one about the owner. Rui looks for who will be blamed. All three speak in plain, complete
+sentences, and none could be given another's answer without changing who they are.
 
-Write one sentence each for what they believe at the start, what tests it, what it costs them to keep
-believing it, and what they do at the end that they could not have done at the beginning.
+Keep that standard. Distinct people do not need fragments, riddles or catchphrases. Bowen wanted characters
+to fall short of saying all they mean, and that can happen in a clear sentence about the wrong subject.
 
-Then plan the steps between. Each comes from something that happened and shows in a choice:
+## 6. Decide whether they change
 
-1. The old habit works.
-2. It works, at a cost someone else notices.
-3. It fails, and they do it harder.
-4. They see what it has been costing, usually through another person.
-5. They act differently when acting the old way would be easier.
+Choose one, and say why it suits this story:
 
-Let them slip back at least once. Someone may also refuse to change, or hold steady while others change
-around them. Then plan what their steadiness costs and whom it affects.
+- **They give up the belief.** Suits a story in which it is what stands in their way.
+- **They keep it and it ruins them.** Storr reads Lawrence of Arabia like this.
+- **They hold steady and others change.** Weiland calls this a flat arc. The person already has hold of
+  something true, and the world around them is built on its opposite. Give them a real doubt about whether
+  it is true, or worth the price, so that they do not preach.
+- **They are revealed.** We learn who they were all along. Storr does not consider transformation necessary,
+  and series characters may be tested for years without it.
+
+Egri expects every character to grow, and McKee thinks the best writing changes people as well as revealing
+them. Do not add change by reflex: in one comparison, language models gave their leads growth and a tidy
+ending more often than human writers did.
+
+For a change, write the belief at the start, the choice at the end that would have been impossible then, and
+the choices between. Egri wants no stage skipped, so anger reaches love by way of irritation, ambivalence,
+interest and affection. Each step is caused by an event, and someone may slip back. Weaving the steps into
+other threads belongs to `story-threads`, and staging them to `scene-writing`.
 
 ## 7. Save
 
@@ -112,28 +167,31 @@ In Yarnomancy, save the person with `write_reference` as a `Character`:
 
 - `profile.role` in a few words, and `profile.voice` as directions a writer can follow, with two or three
   sample lines.
-- The body for the wants, beliefs, habits and history that affect the story.
+- The body for the precise sentence, wants, habits and history that affect the story.
 - `links` for relationships, using `detail` to say what is particular about each one.
 
-Save the change as an `Arc` with `write_card`, one beat for each step. Use the `story-threads` skill to
-join it to the rest of the story. Use `scene-writing` for their scenes.
-
-Record what a writer will use. Eye colour, birthdays and favourite foods can wait until a scene needs
-them.
+Save a change as an `Arc` with `write_card`, one beat for each step. Record what a writer will use. Eye
+colour and birthdays can wait until a scene needs them.
 
 ## To fix a character who is not working
 
-Read all of their scenes and lines in order, then look for the cause:
+Read their scenes and lines in order. Find the cause before adding anything, since more traits rarely help.
 
-- **Flat.** They want nothing of their own in most scenes. Give them something they are trying to get.
-- **Acts for the plot.** Find the decision that nobody would make. Change the pressure on them until they
-  would make it, or let them make the other choice and follow it.
-- **Sounds like everyone.** Return to step 5 and rework what they notice and avoid.
-- **Unlikeable without meaning to be.** Show what they love, what they are good at, or what it costs them.
-- **Explains their own feelings.** Let them do something about the feeling, or talk about it wrongly.
+| What a reader notices | Likely cause | Repair |
+| --- | --- | --- |
+| Flat | The traits are general, or every choice is free | Rewrite the precise sentence, then make one choice cost something |
+| Predictable | They are what they first appeared to be | Find the pressure that shows the rest of them |
+| Acts for the plot | The event was fixed first and the person fitted to it | Change the pressure until they would do it, change the person, or let them choose otherwise and follow it |
+| Sounds like the others | They notice the same things and want the same from a listener | Work down `references/voice.md` |
+| Speaks for the author | They state the theme, or debate it | Ask why this person speaks now, and give them something to get from the listener |
+| Is all wound | The past explains everything they do | Cut the explanation and add an interest that has nothing to do with it |
+| Nothing really happens to them | The author is protecting them; Brandon Taylor found this in his own stories | Put them in the room with the person they avoid, and let the unanswerable thing be said |
+| Emotions feel generic | Tight chests and held breath stand in for a response | Name the feeling plainly, or show what this person does about it |
 
 ## Finished when
 
-- You can predict what they would do in a new situation, and it is not what the others would do.
-- Someone could write a line for them from the voice notes alone.
-- Their largest decision in the story follows from who they are and costs them something.
+- The precise sentence predicts what they would do in a situation you had not considered, and the rest of
+  the cast would do something else.
+- Someone could write a line for them from the voice notes alone, and a reader could tell whose it was.
+- Their largest decision follows from who they are and costs them something they value.
+- They have at least one relationship and one interest that would exist without the plot.

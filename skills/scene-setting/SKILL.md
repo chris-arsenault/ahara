@@ -1,12 +1,16 @@
 ---
 name: scene-setting
-description: Establish and describe where a scene happens, including place, time, atmosphere, sensory detail and where everyone stands. Use when opening a scene, describing a location, designing a place, or fixing scenes that feel as if they happen nowhere, confuse the reader about where people are, or stop for description. For what happens and what is said use scene-writing. Works with the Yarnomancy studio or with plain files.
+description: Establish and describe where and when a scene happens, including orientation, telling detail, atmosphere, positions and invented places. Use when opening a scene, describing or designing a place, or fixing scenes that feel as if they happen nowhere, confuse the reader about where people are, or stop for description. For events and dialogue use scene-writing. Works with the Yarnomancy studio or with plain files.
 ---
 
 # Scene setting
 
-Let the audience know where they are, then let the place take part in what happens. The author's writing
-guides and established facts about the world take priority over this method.
+Work out the place in full, tell the audience the part they need, and let it act on the people in it. The
+author's writing guides and established facts about the world take priority over this method.
+
+`references/sources.md` lists where the advice comes from. Open `references/designing-a-place.md` when you
+are creating a place that will be used more than once, a home or workplace that should reveal its owner, or
+anything in an invented world.
 
 ## 1. Gather
 
@@ -16,89 +20,150 @@ files, read the scene before and every earlier scene in the same place.
 
 Write down:
 
-- what the audience already knows about this place, and what they last saw there
-- where the previous scene ended, and how much time has passed
-- fixed facts: layout, light, weather, damage, who works or lives there
-- what the coming scene will need: the door, the ladder, the thing someone picks up
+- where and when the previous scene ended, on each route that leads here, and who was present
+- what the audience last saw of this place, and what has happened to it since
+- fixed facts such as layout, light, weather, damage, and who works or lives there
+- everything the coming scene physically depends on: exits, distances, who can see or hear whom, and any
+  object someone will use
 
-## 2. Decide what the place does
+## 2. Choose the place and its job
 
-A setting earns its space by doing something to the people in it. Choose at least one:
+Elizabeth Bowen's test is that a setting is justified only where it can be shown, or at least felt, to act
+on the events or the people. Finish this sentence before describing anything: "Because it happens here,
+they have to ___, or they cannot ___." The place might make them shout, keep them within reach of each
+other, let someone overhear, or give one of them the advantage of being at home.
 
-- **It gets in the way.** Noise makes a confession have to be shouted.
-- **It offers something.** There is a way out, a weapon, somewhere to hide, a reason to stay.
-- **It brings company.** Someone could walk in, or is already listening.
-- **It remembers.** Something happened here to one of them.
-- **It is changing.** The tide is coming in, the lamp is running out, the shop is being packed up.
+If you cannot finish the sentence and the place is not fixed:
 
-If the scene would be the same anywhere, try moving it. Consider three places these people might really
-be, including one where this conversation would be difficult to have.
+1. Name the most likely place for the scene, then list five others, as John August does. For each, note
+   what these people could do there that they could not do in the likely one.
+2. Ask whether they need to move or stay still, and choose a place that gives them a reason for it.
+3. Keep the likely place when the audience's attention belongs elsewhere. A familiar kind of room is
+   understood at once and costs almost nothing to explain. Give it one thing that is not as expected.
 
-## 3. Choose the details
+When a scene has been moved from another location, rewrite its business. August and Craig Mazin describe
+the usual fault, which is a remarkable place that nobody in the scene acknowledges.
 
-Know the place well before choosing: what it is for, who looks after it, what is worn, what has been
-repaired and with what, how it sounds and smells at this hour. Then use only a few.
+## 3. Draw the plan for yourself
 
-A good detail does more than one job. Prefer details that:
+Write a rough floor plan in words: the entrances, what is next to what, how far apart things are, and
+where each person starts. Walk every movement in the scene through it. Do this even when little of it
+will reach the page, because contradictions in layout are hard to see in prose.
 
-- could belong only to this place: "the third stair, which everyone stepped over"
-- show how people live here, through use, wear, repair and improvisation
-- matter later, noticed now in ordinary use
-- reach a sense other than sight, such as the heat of a wall or a change in the echo
+Then sort the facts into three groups:
 
-Two or three chosen well will make the audience supply the rest. A complete inventory makes them do the
-sorting.
+- **The audience will assume it correctly.** Leave it out. "A dorm room" supplies a bed and a desk.
+- **The audience will assume it wrongly.** Say it before it matters. Howard Tayler's example is a dorm
+  room with a back door: nobody pictures one, so an escape through it needs preparing.
+- **It makes no difference.** Leave it open, and let the audience or the artist decide.
 
-Set aside the first details that come to mind for this kind of place, since they are everyone's first
-details: dust in a shaft of light, the smell of old books, neon on wet streets. Ask what someone who
-works there would mention.
+## 4. Orient the audience
 
-## 4. See it through someone
+Research finds that readers follow the people in a story without being asked, but often do not build a
+detailed layout unless it bears on causes and goals. They also set aside much of the old situation when a
+new one begins, so plain statement is worth most at a change of scene. Within the first few sentences, or
+the first image, settle:
 
-People notice what concerns them. A thief sees the window catch, the owner sees the crack that was not
-there yesterday, and a frightened child sees the dog. Choose whose attention the scene follows, and let
-what they notice, get wrong and overlook show their state of mind.
+1. **When.** Readers assume that each event directly follows the last. State any gap, including a short
+   one, and do it before the first action that depends on it.
+2. **Where**, in ordinary words, with what kind of place it is if the name does not say.
+3. **Who is here now.** After a long gap, readers assume that minor people from the old situation have
+   gone. Name anyone who stayed, arrived or left.
+4. **What is going on, and what the viewpoint person makes of it.** When an action opening confuses
+   people, they often lack the context to know what to care about. It takes little to supply.
 
-Describe a place through that attention, and the mood follows from the facts. Naming the mood ("an eerie
-silence") asks the audience to take it on trust. Say what has stopped making a noise.
+The order is free. Mary Robinette Kowal aims to settle where, who and genre in about three sentences, and
+DongWon Song starts from how the person feels. Lead with feeling when the place is familiar, and with place
+when it is strange or has just changed.
 
-## 5. Orient, then continue
+If an object or fact from an earlier scene matters here, mention it again before it is used, because it
+is less available to readers after a change of scene. When a character does not know where they are, give
+the audience definite sounds and sensations. A featureless "white room" opening usually means that the
+author has not decided.
 
-Within the first few lines, or the first image, make plain:
+## 5. Choose the details
 
-1. where this is, in ordinary words
-2. when, compared with the last scene
-3. who is present, and roughly where they are
-4. what is already going on
+Chekhov advised his brother to pick small details and group them so that a reader who closes their eyes
+gets a picture. A bright fragment of bottle glass on a mill dam and the rolling black shadow of an animal
+give a moonlit night. The details belong to one view and one light, and the reader completes it.
 
-Say these directly. Holding back where we are rarely creates mystery, and usually makes the audience
-reread. Explain an invented name the first time by what it is for: "the Sill, where the boats unload".
+1. List more than you need, including sound, touch, temperature and smell.
+2. Strike whatever the name of the place already implies. Chuck Wendig's rule is to give what the reader
+   could not supply: not that the washroom has a sink, but what is in it.
+3. Keep about three for a first view. Flannery O'Connor passes on the working figure of three sensory
+   strokes to make an object real. Treat it as a starting point and add more when the place is strange.
+4. Make at least one a sensation the audience has probably had. It carries them into experiences they have
+   not had: Kowal borrows the point that everyone knows how it feels to hit their head on a shelf.
+5. Check that each remaining detail is particular. "An animal" gives no picture, "a rabbit" gives a
+   stock one, and a lop with a brown patch over one eye gives this one.
 
-Then spread the rest through the scene:
+Experts disagree about whether every detail must serve the plot. Bowen says that relevance is essential.
+O'Connor defends Flaubert's clerk, who stops in his slippers with a sheet of paper in his hand to listen to
+Emma Bovary's piano. He may make no difference to her story, but she needs a believable village to live in.
+Make most details work, and allow an occasional one that only makes the place solid. Keep it short, because
+length tells the audience that something matters, and equal weight everywhere hides what does.
 
-- Attach details to action. Someone moves the crates to sit down, and now we know about the crates.
-- Place anything important before it is needed. A knife first mentioned as it is grabbed looks like luck.
-- Keep track of positions. When someone crosses the room, let the audience know.
-- Return to one detail later, changed by what has happened.
-- Slow down for a place the first time, or when it has changed. A familiar place needs a few words.
+## 6. Describe through someone's attention
 
-**Example.** *Before:* "The workshop was cluttered and dimly lit. Tools lay everywhere. There was a tense
-atmosphere." *After:* "Dov had cleared one end of the workbench for supper and pushed the clock parts down
-to the other. There were two plates. When Isa came in he looked at the door behind her, and then went to
-find a third." The second gives the place, the work, who lives there, and an awkwardness to play the
-scene on.
+James Wood says that detail is always someone's detail. Before writing, answer for the viewpoint person:
+what do they want here, what do they know about this kind of place, and what are they trying not to look at?
+Then choose what they notice, the words they have for it, and what they get wrong.
 
-## 6. Fit the form
+Mood comes from the same choice. John Gardner's exercise is to describe a barn as seen by a man whose son
+has just been killed in a war, without mentioning the son, the war or death. As a test, name the feeling
+privately, write the place without naming it, then ask whether a different person in the same place would
+have produced the same paragraph. If so, the viewpoint is missing. This indirection is for feeling only.
+State the facts of the situation plainly, so that the audience is never left guessing what is happening.
 
-- **Prose.** Spread description through action, and vary how long the sentences run.
-- **Script or dialogue scene.** Put the place and positions in the direction. Let people refer to their
-  surroundings as those who are used to them would, without describing them to each other.
-- **Comic.** Give the whole place and everyone's position in an early panel, then repeat a landmark in
-  the backgrounds. Use `comic-storyboarding` for shots.
-- **Game.** The player can look around. Put into words only what the screen cannot show, such as smell,
-  history and names, and let objects tell the rest. Use `game-writing` for discoveries.
+## 7. Keep positions clear
 
-## 7. Save
+- **Attach each new thing to one already placed.** Readers take in a layout faster when each sentence
+  connects to the one before: from the door to the table, from the table to the window.
+- **Give distance as it matters to someone.** Aline Brosh McKenna advises putting it through the
+  character's experience, such as "only five steps away" from the thing they want. An objective list of
+  who stands where reads like a continuity report.
+- **Give position a reason when you introduce it.** Readers in one study kept a pushpin in mind better when
+  someone might step on it. Say what the open hatch threatens at the moment you mention the hatch.
+- **Say when a relevant position changes**, and leave out movement that changes nothing. Liz Hannah
+  describes too much blocking as a common early fault.
+- **Set out a complicated place once, in calm.** Bring people through it before the chase or the fight.
+
+## 8. Keep the place in play
+
+- Describe the place as people use it, so that the description is also something happening. Weather and
+  passing landscape are already events, and need less help.
+- Look for long exchanges in which nothing physical is mentioned, which sound as if they hang in mid-air.
+  Add a fact that affects the talk, such as someone within earshot, rather than a gesture to fill space.
+- On a return visit, show what is different: the hour, the season, the effects of an event, or the mood of
+  the person looking. Bowen advises changing either the place or the person and holding the other still, so
+  that the change can be measured. Both can change when the likeness is the point, as when Tolstoy's Prince
+  Andrei passes the same oak in early and in late spring.
+
+**Example, written for this skill.** *Before:* "The pump house was old and eerie. Pipes ran everywhere, and
+there was a ladder. The water was rising. Marten and Oda argued about the valve."
+
+*After:* "It was past ten when Oda got back to the pump house, and everyone except Marten had gone home. He
+had carried the tool chest up to the landing, and she had to climb over it to get in at the door. From the
+landing the stairs went down into water, which had covered two more steps since she left at six. Marten was
+over on the far side, sitting on top of the pump because the casing was still warm. He asked her whether
+she had brought the key."
+
+The first sentence gives the gap and accounts for the others. Each thing is placed from the last: chest,
+landing, stairs, water, pump. The water is measured against what she saw before. He has saved the tools and
+not himself, and the two of them now have to talk across the flood.
+
+## 9. Fit the form
+
+- **Prose.** Once the audience is oriented, reveal the rest of the place gradually, as it becomes relevant.
+- **Script.** Write only what can be seen or heard, and keep to what the reader needs to know. State
+  distance when the scene depends on it, because people will otherwise picture everyone close together.
+- **Audio.** Give people a reason to mention what is around them. Kowal's example, which she also uses in
+  prose, is a line asking whether the dog is allowed to have people food.
+- **Comic.** Decide the layout and landmarks here. Use `comic-storyboarding` for how panels show them.
+- **Game.** Don Carson wants players able to answer "Where am I?" within 15 seconds, and then "What is my
+  relationship to this place?" Use `game-writing` for evidence and notes the player finds.
+
+## 10. Save
 
 In Yarnomancy, write the setting in the scene with `write_card` or `revise_passage`. Save lasting facts
 about a place with `write_reference` as a `Place`: what it is for, its layout and neighbours, its light and
@@ -109,7 +174,8 @@ Report any facts you invented about the place, so that the author can keep or ch
 
 ## Finished when
 
-- Someone reading only this scene can say where it is and sketch where everyone stands.
-- Moving the scene somewhere else would change what happens in it.
-- No passage of description could be lifted out without losing something about a person or an event.
-- Everything used at the turning point was already in the room.
+- The opening alone tells a reader where this is, how long it has been, who is present and what is going on.
+- From the text alone, you can redraw the parts of the floor plan the action uses, without contradiction.
+- Moving the scene elsewhere would change what someone does in it.
+- Everything used at the turning point was mentioned earlier, or obviously belongs to the place.
+- The longest description is of something that matters.
