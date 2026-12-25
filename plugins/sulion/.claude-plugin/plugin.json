@@ -1,8 +1,8 @@
 {
   "name": "sulion",
   "displayName": "Sulion Plan",
-  "version": "1.0.0",
-  "description": "Read and edit repository plans, inspect their history and manage datasets in Sulion. Owner access required.",
+  "version": "1.1.0",
+  "description": "Read and edit repository plans, manage datasets, and plan substantial features one phase at a time in Sulion. Owner access required.",
   "author": {
     "name": "Chris Arsenault"
   },

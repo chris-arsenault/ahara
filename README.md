@@ -66,7 +66,7 @@ Deploy: `cd ../ahara-infra && ./scripts/deploy.sh`
 
 ### Tooling in This Repository
 
-- [Documentation conventions](skills/repo-docs/SKILL.md) and environment-specific planning skills in `skills/`
+- [Plugin marketplace](plugins/README.md) with every Ahara skill, including the [documentation conventions](skills/repo-docs/SKILL.md)
 - [Repository line-count snapshot](docs/repository-line-counts.md)
 - `.github/workflows/ci.yml` — shared reusable CI/CD workflow (called by all standard projects)
 - `.github/actions/` — `collect-engineering-report`, `report-build`, `governance-check`, `run-migrations`, `deploy-truenas`

@@ -1,0 +1,10 @@
+{
+  "name": "ahara-practice",
+  "displayName": "Ahara Practice",
+  "version": "1.0.0",
+  "description": "Write and audit repository documentation, and design or review professional application interfaces. Skills only, with no account needed.",
+  "author": {
+    "name": "Chris Arsenault"
+  },
+  "license": "MIT"
+}

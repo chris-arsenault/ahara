@@ -1,8 +1,8 @@
 {
   "name": "yarnomancy",
   "displayName": "Yarnomancy",
-  "version": "1.0.0",
-  "description": "Storyboard interactive stories, revise scenes and discuss drafts in Yarnomancy. Requires an Ahara access grant.",
+  "version": "1.1.0",
+  "description": "Plan, write and review interactive stories, games and comics in Yarnomancy, with twelve writing skills that also work on plain files. The studio requires an Ahara access grant.",
   "author": {
     "name": "Chris Arsenault"
   },

@@ -4,9 +4,14 @@
     "name": "Chris Arsenault"
   },
   "metadata": {
-    "description": "Hosted MCP connections for creative work, learning and project planning. Each service manages its own access."
+    "description": "Hosted MCP connections and skills for creative work, learning, design and project planning. Each service manages its own access."
   },
   "plugins": [
+    {
+      "name": "ahara-practice",
+      "source": "./plugins/ahara-practice",
+      "description": "Write and audit repository documentation, and design or review professional application interfaces. Skills only, with no account needed."
+    },
     {
       "name": "arconis",
       "source": "./plugins/arconis",
@@ -30,7 +35,7 @@
     {
       "name": "sulion",
       "source": "./plugins/sulion",
-      "description": "Read and edit repository plans, inspect their history and manage datasets in Sulion. Owner access required."
+      "description": "Read and edit repository plans, manage datasets, and plan substantial features one phase at a time in Sulion. Owner access required."
     },
     {
       "name": "tastebase",
@@ -50,7 +55,7 @@
     {
       "name": "yarnomancy",
       "source": "./plugins/yarnomancy",
-      "description": "Storyboard interactive stories, revise scenes and discuss drafts in Yarnomancy. Requires an Ahara access grant."
+      "description": "Plan, write and review interactive stories, games and comics in Yarnomancy, with twelve writing skills that also work on plain files. The studio requires an Ahara access grant."
     }
   ]
 }

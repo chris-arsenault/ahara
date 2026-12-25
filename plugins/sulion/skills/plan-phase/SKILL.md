@@ -20,9 +20,6 @@ and Sulion tracking when needed. Do not create a feature plan merely to qualify 
 A documentation or bug-fix step can belong to a qualifying milestone. The verification table
 below covers such steps; it does not make every listed change a trigger for this workflow.
 
-The maintained source is `~/repos/ahara/skills/`. Keep both complete skill directories
-synchronized in `~/.claude/skills/`, `~/.codex/skills/`, and repository-vendored copies.
-
 ## Prepare the expansion
 
 Use the shared [Sulion lifecycle](../feature-start/references/sequence.md) to recover the

@@ -5,8 +5,6 @@ description: Use whenever you create, update, or audit a repository's documentat
 
 # Repository Documentation Conventions
 
-This skill lives in two places: `~/.claude/skills/repo-docs/` for active use by Claude Code, and `~/repos/ahara/skills/repo-docs/` for version-controlled durability. The two are kept identical; edit either and mirror.
-
 ## Procedure
 
 ### 1. Identify the task type

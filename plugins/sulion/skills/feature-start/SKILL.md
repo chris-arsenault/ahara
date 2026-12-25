@@ -22,9 +22,7 @@ require either planning skill or a feature-plan document. An investigation may u
 for architectural work; use this workflow once evidence establishes that need, within the
 user's authorized scope. If this skill was selected for ordinary work, return to direct work.
 
-This workflow uses Sulion plans and retrieval. The maintained source is
-`~/repos/ahara/skills/`; synchronize both complete skill directories to `~/.claude/skills/`,
-`~/.codex/skills/`, and repository-vendored copies when updating them.
+This workflow uses Sulion plans and retrieval.
 
 ## Establish the plan
 

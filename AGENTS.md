@@ -30,7 +30,8 @@ orchestration scripts, and practice guides.
 - `docs/coding-agents/` — focused agent guides, including sustained intent,
   domain-native work, meta-harness tooling, JIT documentation, and workflows
 - `INTEGRATION.md` — canonical integration guide for AI agents
-- `skills/repo-docs/` — repository documentation conventions skill, mirrored to `~/.claude/skills/repo-docs/` for active use
+- `plugins/` — [the marketplace](plugins/README.md) that distributes every Ahara skill and hosted MCP connection
+- `skills/` — links to each skill's folder in its plugin. Add a new skill to a plugin, link it here, and raise the plugin's version whenever its skills change
 - `CI-WORKFLOW.md` — shared reusable CI/CD workflow, platform.yml, governance, Qlty, and engineering reporting
 - `TRUENAS-DEPLOY.md` — TrueNAS deploy pattern (Docker, Komodo, networking)
 - `.github/workflows/ci.yml` — shared reusable workflow (called by all standard projects)
