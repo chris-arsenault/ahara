@@ -7,6 +7,10 @@ on:
         description: Run standard deploy (build + migrate + terraform apply) on main
         type: boolean
         default: true
+      release_branch:
+        description: Branch polled by the appliance after deployment (release or node-release)
+        type: string
+        default: ""
       rust_extra_ci_commands:
         description: Repository commands to run once before frontend checks or in a standalone Rust task
         type: string
@@ -285,6 +289,24 @@ jobs:
           folder-uid: ${{ fromJSON(env.CONFIG).dashboards.folder_uid }}
           folder-title: ${{ fromJSON(env.CONFIG).dashboards.folder_title }}
           prune: ${{ fromJSON(env.CONFIG).dashboards.prune }}
+
+      - name: Advance pull release
+        if: success() && env.DEPLOY_WRITES == 'true' && inputs.release_branch != '' && github.event_name != 'pull_request'
+        env:
+          RELEASE_BRANCH: ${{ inputs.release_branch }}
+        run: |
+          set -euo pipefail
+          case "$RELEASE_BRANCH" in
+            release|node-release) ;;
+            *) echo "::error::Unsupported pull release branch"; exit 1 ;;
+          esac
+          # Main can advance while images, Terraform or TrueNAS are deploying.
+          current=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
+          if [ "$current" != "$GITHUB_SHA" ]; then
+            echo "A newer commit superseded this build before release." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git push origin "${GITHUB_SHA}:refs/heads/${RELEASE_BRANCH}"
 
   quality:
     runs-on: ubuntu-latest

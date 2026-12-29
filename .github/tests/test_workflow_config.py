@@ -340,6 +340,65 @@ class Products(Checkout):
 
 
 class Deployment(Checkout):
+    def test_pull_release_runs_after_deploy_writes_and_before_reporting(self):
+        publish = step("deploy", "Advance pull release")
+        self.assertIs(JOBS["deploy"]["steps"][-1], publish)
+        self.assertIn("deploy", JOBS["report"]["needs"])
+        self.assertNotIn("report", JOBS["deploy"]["needs"])
+        self.assertFalse(JOBS["report"].get("continue-on-error", False))
+        self.assertFalse(publish.get("continue-on-error", False))
+        self.assertEqual(
+            publish["if"],
+            "success() && env.DEPLOY_WRITES == 'true' && inputs.release_branch != '' "
+            "&& github.event_name != 'pull_request'",
+        )
+        self.assertEqual(publish["env"]["RELEASE_BRANCH"], "${{ inputs.release_branch }}")
+
+    def test_pull_release_advances_only_the_requested_ref_for_current_main(self):
+        script = step("deploy", "Advance pull release")["run"]
+
+        def git(*args):
+            return subprocess.check_output(["git", *args], text=True).strip()
+
+        git("init", "-q", "-b", "main")
+        git("init", "-q", "--bare", "remote.git")
+        git("remote", "add", "origin", "remote.git")
+        commits = []
+        for name in ("older", "current"):
+            git(
+                "-c", "user.name=CI", "-c", "user.email=ci@example.org",
+                "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", name,
+            )
+            commits.append(git("rev-parse", "HEAD"))
+        older, current = commits
+        git("push", "-q", "origin", "main")
+
+        def publish(sha, branch):
+            return subprocess.run(
+                ["bash", "-c", script],
+                env={
+                    **os.environ,
+                    "GITHUB_SHA": sha,
+                    "RELEASE_BRANCH": branch,
+                    "GITHUB_STEP_SUMMARY": "summary",
+                },
+                capture_output=True,
+                text=True,
+            )
+
+        for branch in ("release", "node-release"):
+            ref = "refs/heads/" + branch
+            publish(older, branch).check_returncode()
+            self.assertFalse(git("ls-remote", "origin", ref))
+            publish(current, branch).check_returncode()
+            self.assertEqual(git("ls-remote", "origin", ref).split()[0], current)
+        self.assertNotEqual(publish(current, "main").returncode, 0)
+        self.assertNotEqual(publish(current, "other").returncode, 0)
+        # A failed push must fail deployment, even with reporting unavailable.
+        git("--git-dir=remote.git", "update-ref", "refs/heads/main", older)
+        self.assertNotEqual(publish(older, "release").returncode, 0)
+        self.assertEqual(git("ls-remote", "origin", "refs/heads/release").split()[0], current)
+
     def test_deploy_requires_every_job_success_and_enabled_main(self):
         self.assertEqual(set(JOBS["deploy"]["needs"]), {"plan", "ci"})
         expr = JOBS["deploy"]["if"].removeprefix("${{").removesuffix("}}").strip()

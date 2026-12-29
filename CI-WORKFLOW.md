@@ -62,7 +62,16 @@ omit deployment products. The frontend still builds its prerequisites.
 Builds may finish out of order. Only deployment uses the repository deploy
 lock. A superseded build skips shared writes. A successful run alone does
 not prove a deployment occurred. Check the deploy steps for the intended SHA.
-Caller-owned follow-up jobs must independently check freshness if they publish.
+
+### Pull-based releases
+
+For appliances that poll Git, set `with.release_branch` to `release` or
+`node-release` on the shared workflow call and grant that call `contents: write`.
+Other callers omit the input and keep read access. The final deployment step
+checks `main` again under the deployment lock and fast-forwards the specified
+branch to the deployed commit. A failed push fails deployment. Engineering
+reporting runs afterward and can fail independently. Publish this shared
+workflow before updating callers to pass the input.
 
 ### Rust build products and reuse
 
