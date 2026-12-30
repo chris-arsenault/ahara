@@ -237,7 +237,7 @@ jobs:
           TERRAFORM_VARIABLES: ${{ inputs.terraform_variables }}
           STATE_BUCKET: ${{ secrets.STATE_BUCKET }}
       - name: Build and push Docker images
-        if: env.DEPLOY_WRITES == 'true' && ((fromJSON(env.CONFIG).truenas && fromJSON(env.CONFIG).truenas_images) || length(fromJSON(env.CONFIG).images) > 0)
+        if: env.DEPLOY_WRITES == 'true' && ((fromJSON(env.CONFIG).truenas && fromJSON(env.CONFIG).truenas_images) || toJSON(fromJSON(env.CONFIG).images) != '[]')
         uses: chris-arsenault/ahara/.github/actions/publish-images@main
       - name: Read TrueNAS secrets
         if: env.DEPLOY_WRITES == 'true' && fromJSON(env.CONFIG).truenas
