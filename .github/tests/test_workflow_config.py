@@ -162,8 +162,9 @@ class Planning(Checkout):
             deploy_steps.index("Deploy K3s"),
             deploy_steps.index("Build and push Docker images"),
         )
+        self.assertNotIn("Deploy TrueNAS", deploy_steps)
         with self.assertRaises(ValueError):
-            configure(["vendor"], truenas=True, nas_k3s=True)
+            configure(["vendor"], truenas=True)
         with self.assertRaises(ValueError):
             configure(["vendor"], nas_k3s=True, nas_k3s_dir="../escape")
 

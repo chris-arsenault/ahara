@@ -87,32 +87,17 @@ def normalize(cfg, browser):
             raise ValueError("dashboard prune must be a boolean")
     cfg["dashboards"] = dashboards
 
-    cfg.setdefault("truenas_images", True)
-    cfg.setdefault("truenas_compose_path", "compose.yaml")
+    if cfg.get("truenas"):
+        raise ValueError("truenas Komodo deploy has been retired; migrate to nas_k3s")
     cfg.setdefault("nas_k3s", False)
     cfg.setdefault("nas_k3s_dir", "infrastructure/k3s")
     cfg.setdefault("nas_k3s_images", False)
-    if cfg.get("truenas") and cfg.get("nas_k3s"):
-        raise ValueError("Cannot enable both truenas and nas_k3s")
     if cfg["nas_k3s"]:
         k3s_paths = paths(cfg["nas_k3s_dir"])
         if len(k3s_paths) != 1:
             raise ValueError(f"Invalid nas_k3s_dir: {cfg['nas_k3s_dir']!r}")
         cfg["nas_k3s_dir"] = k3s_paths[0]
-    cfg["compose_checks"] = cfg.get("truenas_compose_check_paths") or (
-        [cfg["truenas_compose_path"]] if cfg.get("truenas") else []
-    )
-    roles = cfg.get("truenas_roles_anywhere") or {}
-    if not isinstance(roles, dict):
-        raise ValueError("truenas_roles_anywhere must be a mapping")
-    cfg["roles"] = []
-    for name, role in roles.items():
-        prefix = (role or {}).get(
-            "env_prefix"
-        ) or f"AWS_RA_{name.upper().replace('-', '_')}"
-        identity = {"name": name, "env_prefix": prefix}
-        require(identity, "name", "env_prefix")
-        cfg["roles"].append(identity)
+    cfg["compose_checks"] = cfg.get("compose_check_paths") or []
 
     rust = cfg.get("rust_artifacts") or {}
     cfg["lambdas"] = rust.get("lambdas") or []

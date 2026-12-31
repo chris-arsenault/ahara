@@ -175,15 +175,10 @@ browser_tests: # Optional overrides; test:browser is detected automatically
   runtime: container # Use host for repository-owned Docker/backend harnesses
   artifacts: [apps/web/test-results/, apps/web/playwright-report/]
 migrations: db/migrations # Optional — enables run-migrations step
-truenas: true # Optional — enables Docker + Komodo deploy
-truenas_images: false # Optional — skip GHCR image build for upstream-image Compose stacks
-truenas_compose_path: compose.yaml # Optional — Compose file path for TrueNAS deploy
-truenas_compose_check_paths: # Optional — additional Compose files to lint
-  - compose.yaml
-truenas_roles_anywhere: # Optional — AWS identities for TrueNAS workloads
-  backup:
-    env_prefix: AWS_RA_BACKUP
-images: # Optional — multi-image TrueNAS deploy
+nas_k3s: true # Optional — deploys infrastructure/k3s to ahara-nas K3s via SSM tunnel
+nas_k3s_dir: infrastructure/k3s # Optional — override K3s Terraform directory
+nas_k3s_images: true # Optional — build and push single root Dockerfile to GHCR
+images: # Optional — multi-image GHCR build
   - api # Builds api/Dockerfile → ghcr.io/.../project/api:sha
   - web # Builds web/Dockerfile → ghcr.io/.../project/web:sha
 content_addressed_images: # Optional — skip rebuilding when the component tree is unchanged
@@ -290,13 +285,11 @@ node --test .github/actions/browser-runtime/run.test.mjs
 `rust_artifacts: {}` for Rust code with no deployable artifacts. Declare Lambda names under
 `lambdas` and Docker executable destinations under `binaries`.
 
-When `truenas: true` without `images`, a single image is built from the repo root. When `images` is present, each entry is a component directory containing its own `Dockerfile`, pushed to `ghcr.io/chris-arsenault/{project}/{component}:{sha}`.
+When `nas_k3s_images: true` without `images`, a single image is built from the repo root. When `images` is present, each entry is a component directory containing its own `Dockerfile`, pushed to `ghcr.io/chris-arsenault/{project}/{component}:{sha}`.
 
 `content_addressed_images` names images (a subset of `images`) whose build is skipped when nothing in the component directory changed. The workflow tags such images with the git tree hash of their directory (`:t-<tree>`); when that tag already exists in GHCR, it re-points `:{sha}` and `:latest` at the existing image instead of building. Consumers keep pulling `:{sha}` exactly as before — only the image _content_ stops churning. This is only valid for self-contained components: the tree hash covers tracked files in the component directory and nothing else, so an image that receives CI-injected artifacts (any `rust_artifacts.binaries` target) is rejected at config time.
 
-`truenas: true` means the repo deploys to TrueNAS through Komodo. Set `truenas_images: false` when that Komodo stack uses upstream images directly and the repo owns only Compose/config files. The workflow deploys the Compose file named by `truenas_compose_path` (default `compose.yaml`), validates every path in `truenas_compose_check_paths`, reads `secret-paths.yml`, and deploys through Komodo, but skips Docker Buildx and GHCR pushes. Use `stack: [vendor]` for these third-party/upstream-image repos. See [TRUENAS-DEPLOY.md](TRUENAS-DEPLOY.md) for full details.
-
-`truenas_roles_anywhere` declares IAM Roles Anywhere identities for TrueNAS services. For each entry, the shared deploy workflow injects the workload id, its role ARN, and the public Roles Anywhere discovery values using `env_prefix`, and expects app Terraform to create the matching role with the shared `machine-role` module. No secret is injected: the trust appliance issues to ids declared in its site policy, so the container enrolls unattended and renews itself with the certificate it holds from then on. See [AWS Access from TrueNAS Services](TRUENAS-DEPLOY.md#aws-access-from-truenas-services).
+`nas_k3s: true` deploys the Terraform configuration in `nas_k3s_dir` (default `infrastructure/k3s`) to the `ahara-nas` K3s cluster over an AWS SSM port-forwarding tunnel through `ahara-reverse-proxy`. Workloads that need AWS access enroll via IAM Roles Anywhere using `machine-role` Terraform identities.
 
 `observability.dashboards` lets a product repo own its dashboard JSON without
 redeploying Grafana. The source files live in the product repo, usually
@@ -480,5 +473,5 @@ The shared workflow handles lint, tests, Qlty, and engineering reporting. Only d
 | `browser-tests`              | Runs browser scripts in the declared container or host runtime      |
 | `browser-runtime`            | Sets up the matching container or explicit host browser environment |
 | `run-migrations`             | Upload and run database migrations                                  |
-| `deploy-truenas`             | Docker + Komodo deploy for TrueNAS services                         |
+| `deploy-k3s`                 | Terraform deploy to `ahara-nas` K3s over an SSM port-forward tunnel |
 | `deploy-grafana-dashboards`  | Deploy product-owned Grafana dashboards through the shared Lambda   |
