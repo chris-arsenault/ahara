@@ -89,9 +89,19 @@ def normalize(cfg, browser):
 
     cfg.setdefault("truenas_images", True)
     cfg.setdefault("truenas_compose_path", "compose.yaml")
-    cfg["compose_checks"] = cfg.get("truenas_compose_check_paths") or [
-        cfg["truenas_compose_path"]
-    ]
+    cfg.setdefault("nas_k3s", False)
+    cfg.setdefault("nas_k3s_dir", "infrastructure/k3s")
+    cfg.setdefault("nas_k3s_images", False)
+    if cfg.get("truenas") and cfg.get("nas_k3s"):
+        raise ValueError("Cannot enable both truenas and nas_k3s")
+    if cfg["nas_k3s"]:
+        k3s_paths = paths(cfg["nas_k3s_dir"])
+        if len(k3s_paths) != 1:
+            raise ValueError(f"Invalid nas_k3s_dir: {cfg['nas_k3s_dir']!r}")
+        cfg["nas_k3s_dir"] = k3s_paths[0]
+    cfg["compose_checks"] = cfg.get("truenas_compose_check_paths") or (
+        [cfg["truenas_compose_path"]] if cfg.get("truenas") else []
+    )
     roles = cfg.get("truenas_roles_anywhere") or {}
     if not isinstance(roles, dict):
         raise ValueError("truenas_roles_anywhere must be a mapping")
@@ -182,6 +192,8 @@ def plan(cfg, env):
                 task == "python" and Path("scripts/build-lambda.sh").is_file()
             ) or (task == "android" and bool(cfg.get("fdroid")))
             add(task, product=product)
+    if cfg["nas_k3s"]:
+        add("k3s")
     if (
         release
         and "python" in stack

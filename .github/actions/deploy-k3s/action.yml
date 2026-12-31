@@ -1,0 +1,204 @@
+name: Deploy to NAS K3s
+description: Apply infrastructure/k3s Terraform against the NAS K3s cluster over an AWS SSM port-forward through ahara-reverse-proxy. Requires AWS credentials (OIDC role).
+
+inputs:
+  project:
+    description: Project name (used for optional NAS database provisioning).
+    required: true
+  k3s-dir:
+    description: Directory containing the K3s Terraform configuration.
+    required: false
+    default: infrastructure/k3s
+  image-tag:
+    description: Container image tag (e.g. github.sha) exposed as TF_VAR_image_tag.
+    required: false
+    default: ""
+  state-bucket:
+    description: S3 bucket for Terraform remote state.
+    required: true
+  nas-host:
+    description: NAS K3s apiserver IP reachable from ahara-reverse-proxy.
+    required: false
+    default: 192.168.66.3
+  nas-port:
+    description: NAS K3s apiserver port.
+    required: false
+    default: "6443"
+  local-port:
+    description: Local loopback port for the SSM tunnel.
+    required: false
+    default: "16443"
+
+runs:
+  using: composite
+  steps:
+    - uses: hashicorp/setup-terraform@v4
+
+    - name: Restore Terraform K3s provider cache
+      id: terraform-k3s-providers
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ runner.temp }}/terraform-k3s-plugin-cache
+        key: terraform-k3s-providers-${{ runner.os }}-${{ hashFiles(format('{0}/.terraform.lock.hcl', inputs.k3s-dir)) }}
+
+    - name: Install AWS Session Manager plugin
+      shell: bash
+      run: |
+        set -euo pipefail
+        if ! command -v session-manager-plugin >/dev/null 2>&1; then
+          curl -fsSL "https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_64bit/session-manager-plugin.deb" \
+            -o "${RUNNER_TEMP}/session-manager-plugin.deb"
+          sudo dpkg -i "${RUNNER_TEMP}/session-manager-plugin.deb"
+          rm -f "${RUNNER_TEMP}/session-manager-plugin.deb"
+        fi
+        session-manager-plugin --version
+
+    - name: Ensure NAS database
+      shell: bash
+      env:
+        PROJECT: ${{ inputs.project }}
+      run: |
+        set -euo pipefail
+        REGION="us-east-1"
+        DB_FN=$(aws ssm get-parameter --name /ahara/truenas-db/function-name \
+          --query Parameter.Value --output text --region "${REGION}" 2>/dev/null || echo "")
+
+        if [ -n "${DB_FN}" ]; then
+          echo "Ensuring NAS databases for ${PROJECT}..."
+          RESULT_FILE=$(mktemp)
+          aws lambda invoke \
+            --function-name "${DB_FN}" \
+            --payload "{\"stack_name\":\"${PROJECT}\"}" \
+            --cli-binary-format raw-in-base64-out \
+            --region "${REGION}" \
+            "${RESULT_FILE}" > /dev/null
+
+          RESULT=$(cat "${RESULT_FILE}")
+          rm -f "${RESULT_FILE}"
+
+          if echo "${RESULT}" | grep -q '"errorMessage"'; then
+            if echo "${RESULT}" | grep -q 'not registered'; then
+              echo "Stack not registered for NAS DBs, skipping."
+            else
+              echo "::error::NAS DB manage failed"
+              echo "${RESULT}" | python3 -m json.tool 2>/dev/null || echo "${RESULT}"
+              exit 1
+            fi
+          else
+            echo "${RESULT}" | python3 -m json.tool 2>/dev/null || true
+          fi
+        fi
+
+    - name: Terraform K3s init
+      env:
+        TF_PLUGIN_CACHE_DIR: ${{ runner.temp }}/terraform-k3s-plugin-cache
+        K3S_DIR: ${{ inputs.k3s-dir }}
+        STATE_BUCKET: ${{ inputs.state-bucket }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        mkdir -p "${TF_PLUGIN_CACHE_DIR}"
+        terraform -chdir="${K3S_DIR}" init -reconfigure \
+          -backend-config="bucket=${STATE_BUCKET}" \
+          -backend-config="region=us-east-1" \
+          -backend-config="use_lockfile=true"
+
+    - name: Save Terraform K3s provider cache
+      if: steps.terraform-k3s-providers.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ runner.temp }}/terraform-k3s-plugin-cache
+        key: ${{ steps.terraform-k3s-providers.outputs.cache-primary-key }}
+
+    - name: Deploy K3s Terraform over SSM tunnel
+      env:
+        K3S_DIR: ${{ inputs.k3s-dir }}
+        IMAGE_TAG: ${{ inputs.image-tag }}
+        NAS_HOST: ${{ inputs.nas-host }}
+        NAS_PORT: ${{ inputs.nas-port }}
+        LOCAL_PORT: ${{ inputs.local-port }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        REGION="us-east-1"
+
+        PROXY_INSTANCE_ID=$(aws ec2 describe-instances \
+          --region "${REGION}" \
+          --filters "Name=tag:Name,Values=ahara-reverse-proxy" "Name=instance-state-name,Values=running" \
+          --query 'Reservations[].Instances[0].InstanceId' \
+          --output text | awk 'NF && $1 != "None" { print $1; exit }')
+
+        if [ -z "${PROXY_INSTANCE_ID}" ]; then
+          echo "::error::No running ahara-reverse-proxy EC2 instance found for SSM port forwarding"
+          exit 1
+        fi
+        echo "Tunneling K3s API via ${PROXY_INSTANCE_ID} -> ${NAS_HOST}:${NAS_PORT}"
+
+        K3S_CA_CERT=$(aws ssm get-parameter \
+          --region "${REGION}" \
+          --name /ahara/nas-k3s/ca-cert \
+          --query Parameter.Value \
+          --output text)
+        K3S_TOKEN=$(aws ssm get-parameter \
+          --region "${REGION}" \
+          --name /ahara/nas-k3s/deploy-token \
+          --with-decryption \
+          --query Parameter.Value \
+          --output text)
+        echo "::add-mask::${K3S_TOKEN}"
+
+        TMPDIR_K3S=$(mktemp -d)
+        CA_FILE="${TMPDIR_K3S}/k3s-ca.crt"
+        TUNNEL_LOG="${TMPDIR_K3S}/ssm-tunnel.log"
+        printf '%s\n' "${K3S_CA_CERT}" > "${CA_FILE}"
+        SSM_PID=""
+
+        cleanup() {
+          if [ -n "${SSM_PID}" ] && kill -0 "${SSM_PID}" 2>/dev/null; then
+            kill "${SSM_PID}" 2>/dev/null || true
+            wait "${SSM_PID}" 2>/dev/null || true
+          fi
+          rm -rf "${TMPDIR_K3S}"
+        }
+        trap cleanup EXIT
+
+        aws ssm start-session \
+          --region "${REGION}" \
+          --target "${PROXY_INSTANCE_ID}" \
+          --document-name AWS-StartPortForwardingSessionToRemoteHost \
+          --parameters "host=[\"${NAS_HOST}\"],portNumber=[\"${NAS_PORT}\"],localPortNumber=[\"${LOCAL_PORT}\"]" \
+          </dev/null >"${TUNNEL_LOG}" 2>&1 &
+        SSM_PID=$!
+
+        READY=0
+        for _ in $(seq 1 30); do
+          if ! kill -0 "${SSM_PID}" 2>/dev/null; then
+            echo "::error::SSM port-forward process exited unexpectedly"
+            cat "${TUNNEL_LOG}" || true
+            exit 1
+          fi
+          if curl --silent --fail --max-time 2 \
+              --cacert "${CA_FILE}" \
+              -H "Authorization: Bearer ${K3S_TOKEN}" \
+              "https://127.0.0.1:${LOCAL_PORT}/readyz" | grep -qx "ok"; then
+            READY=1
+            break
+          fi
+          sleep 1
+        done
+
+        if [ "${READY}" -ne 1 ]; then
+          echo "::error::Timed out waiting for K3s apiserver through SSM tunnel"
+          cat "${TUNNEL_LOG}" || true
+          exit 1
+        fi
+        echo "K3s apiserver tunnel ready on https://127.0.0.1:${LOCAL_PORT}"
+
+        export TF_VAR_k3s_host="https://127.0.0.1:${LOCAL_PORT}"
+        export TF_VAR_k3s_ca_cert="${K3S_CA_CERT}"
+        export TF_VAR_k3s_token="${K3S_TOKEN}"
+        if [ -n "${IMAGE_TAG}" ]; then
+          export TF_VAR_image_tag="${IMAGE_TAG}"
+        fi
+
+        terraform -chdir="${K3S_DIR}" apply -auto-approve -input=false

@@ -150,6 +150,23 @@ class Planning(Checkout):
             self.assertEqual(result["products"], [])
             self.assertEqual([j["task"] for j in result["matrix"]["include"]], stack)
 
+    def test_nas_k3s_planning_and_validation(self):
+        result = configure(["vendor"], nas_k3s=True, images=["secret-fetch"])
+        self.assertEqual(
+            [j["task"] for j in result["matrix"]["include"]], ["vendor", "k3s"]
+        )
+        self.assertEqual(result["config"]["nas_k3s_dir"], "infrastructure/k3s")
+        self.assertEqual(result["config"]["compose_checks"], [])
+        deploy_steps = [s.get("name") for s in JOBS["deploy"]["steps"]]
+        self.assertGreater(
+            deploy_steps.index("Deploy K3s"),
+            deploy_steps.index("Build and push Docker images"),
+        )
+        with self.assertRaises(ValueError):
+            configure(["vendor"], truenas=True, nas_k3s=True)
+        with self.assertRaises(ValueError):
+            configure(["vendor"], nas_k3s=True, nas_k3s_dir="../escape")
+
     def test_malformed_inputs(self):
         for env in [
             {"TERRAFORM_PATTERNS_REF": "main"},

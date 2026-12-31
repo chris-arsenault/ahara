@@ -139,10 +139,13 @@ jobs:
         if: matrix.task == 'python'
         uses: chris-arsenault/ahara/.github/actions/ci-python@main
       - uses: hashicorp/setup-terraform@v4
-        if: matrix.task == 'terraform'
+        if: matrix.task == 'terraform' || matrix.task == 'k3s'
       - name: Lint terraform
         if: matrix.task == 'terraform'
         run: terraform fmt -check -recursive infrastructure/terraform/
+      - name: Lint k3s terraform
+        if: matrix.task == 'k3s'
+        run: terraform fmt -check -recursive "${{ fromJSON(env.CONFIG).nas_k3s_dir }}"
       - name: Lint vendor config
         if: matrix.task == 'vendor'
         run: |
@@ -237,8 +240,16 @@ jobs:
           TERRAFORM_VARIABLES: ${{ inputs.terraform_variables }}
           STATE_BUCKET: ${{ secrets.STATE_BUCKET }}
       - name: Build and push Docker images
-        if: env.DEPLOY_WRITES == 'true' && ((fromJSON(env.CONFIG).truenas && fromJSON(env.CONFIG).truenas_images) || toJSON(fromJSON(env.CONFIG).images) != '[]')
+        if: env.DEPLOY_WRITES == 'true' && ((fromJSON(env.CONFIG).truenas && fromJSON(env.CONFIG).truenas_images) || (fromJSON(env.CONFIG).nas_k3s && fromJSON(env.CONFIG).nas_k3s_images) || toJSON(fromJSON(env.CONFIG).images) != '[]')
         uses: chris-arsenault/ahara/.github/actions/publish-images@main
+      - name: Deploy K3s
+        if: env.DEPLOY_WRITES == 'true' && fromJSON(env.CONFIG).nas_k3s
+        uses: chris-arsenault/ahara/.github/actions/deploy-k3s@main
+        with:
+          project: ${{ fromJSON(env.CONFIG).project }}
+          k3s-dir: ${{ fromJSON(env.CONFIG).nas_k3s_dir }}
+          image-tag: ${{ github.sha }}
+          state-bucket: ${{ secrets.STATE_BUCKET }}
       - name: Read TrueNAS secrets
         if: env.DEPLOY_WRITES == 'true' && fromJSON(env.CONFIG).truenas
         id: truenas_secrets
