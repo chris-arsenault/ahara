@@ -20,7 +20,6 @@ class ReportNormalizationTests(unittest.TestCase):
         self.tempdir = tempfile.TemporaryDirectory()
         self.root = Path(self.tempdir.name)
         REPORT.ARTIFACT_ROOT = self.root
-        REPORT.SOURCE_ROOT = self.root
         os.environ["GITHUB_REPOSITORY"] = "chris-arsenault/example"
         os.environ["GITHUB_WORKSPACE"] = "/home/runner/work/example/example"
 
@@ -195,8 +194,7 @@ class ReportNormalizationTests(unittest.TestCase):
         functions = {item["symbol"]: item for item in quality["functions"]}
         self.assertEqual(functions["work"]["start_line"], 1)
         self.assertIsNone(functions["helper"]["start_line"])
-        self.assertEqual(quality["sources"][0]["path"], "src/lib.rs")
-        self.assertIn("fn work", quality["sources"][0]["content"])
+        self.assertNotIn("sources", quality)
         self.assertEqual(len(quality["functions"][0]["metric_key"]), 64)
 
     def test_disambiguates_same_line_colliding_findings(self):
@@ -257,14 +255,111 @@ class ReportNormalizationTests(unittest.TestCase):
         self.assertEqual(len(fingerprints), 2)
         self.assertEqual(len(set(fingerprints)), 2)
 
+    def test_main_does_not_upload_quality_sources(self):
+        quality_dir = self.root / ".ahara-ci-report" / "quality"
+        quality_dir.mkdir(parents=True)
+        source_dir = self.root / "src"
+        source_dir.mkdir()
+        (source_dir / "lib.rs").write_text("fn work() {}\n")
+        (quality_dir / "metadata.json").write_text(
+            json.dumps({"qlty_version": "0.641.0", "status": "complete"})
+        )
+        (quality_dir / "files.json").write_text(
+            json.dumps(
+                {
+                    "stats": [
+                        {
+                            "name": "lib.rs",
+                            "fullyQualifiedName": "src/lib.rs",
+                            "path": "src/lib.rs",
+                            "kind": "COMPONENT_TYPE_FILE",
+                            "language": "LANGUAGE_RUST",
+                            "lines": 1,
+                            "codeLines": 1,
+                            "complexity": 1,
+                            "cyclomatic": 1,
+                        }
+                    ]
+                }
+            )
+        )
+        (quality_dir / "functions.json").write_text(
+            json.dumps(
+                {
+                    "stats": [
+                        {
+                            "name": "work",
+                            "fullyQualifiedName": "work",
+                            "path": "src/lib.rs",
+                            "kind": "COMPONENT_TYPE_FUNCTION",
+                            "language": "LANGUAGE_RUST",
+                            "lines": 1,
+                            "codeLines": 1,
+                            "complexity": 1,
+                            "cyclomatic": 1,
+                        }
+                    ]
+                }
+            )
+        )
+        (quality_dir / "findings.json").write_text(
+            json.dumps(
+                [
+                    {
+                        "tool": "qlty",
+                        "driver": "structure",
+                        "ruleKey": "return-statements",
+                        "message": "Too many returns",
+                        "level": "LEVEL_LOW",
+                        "language": "LANGUAGE_RUST",
+                        "category": "CATEGORY_STRUCTURE",
+                        "effortMinutes": 5,
+                        "location": {
+                            "path": "src/lib.rs",
+                            "range": {"startLine": 1, "endLine": 1},
+                        },
+                    }
+                ]
+            )
+        )
+
+        posts = []
+        env = {
+            "GITHUB_REPOSITORY": "chris-arsenault/example",
+            "GITHUB_RUN_ID": "42",
+            "GITHUB_REF_NAME": "main",
+            "GITHUB_SHA": "abc123",
+            "GITHUB_WORKFLOW": "CI",
+            "GITHUB_SERVER_URL": "https://github.com",
+            "GITHUB_EVENT_NAME": "push",
+        }
+        with (
+            mock.patch.dict(os.environ, env, clear=False),
+            mock.patch.object(REPORT, "github_jobs", return_value=[]),
+            mock.patch.object(
+                REPORT,
+                "post_json",
+                side_effect=lambda path, payload: posts.append((path, payload)),
+            ),
+        ):
+            REPORT.main()
+
+        batch_kinds = [
+            payload["kind"] for path, payload in posts if path == "/api/ci/batch"
+        ]
+        self.assertEqual(
+            batch_kinds,
+            ["quality_files", "quality_functions", "quality_findings"],
+        )
+        self.assertNotIn("quality_sources", batch_kinds)
+
     def test_post_batches_respects_reduced_max_batch_bytes(self):
         sent = []
         items = [
             {
+                "fingerprint": f"fp-{idx}",
                 "path": f"src/file_{idx}.ts",
-                "language": "typescript",
-                "content": "x" * 200_000,
-                "content_sha256": f"sha256:{idx}",
+                "message": "x" * 200_000,
             }
             for idx in range(4)
         ]
@@ -272,7 +367,7 @@ class ReportNormalizationTests(unittest.TestCase):
         with mock.patch.object(
             REPORT, "post_json", side_effect=lambda path, payload: sent.append(payload)
         ):
-            REPORT.post_batches("quality_sources", "scan_id", "1:qlty", items)
+            REPORT.post_batches("quality_findings", "scan_id", "1:qlty", items)
 
         self.assertEqual(len(sent), 2)
         for payload in sent:

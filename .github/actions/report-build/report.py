@@ -12,10 +12,8 @@ from pathlib import Path
 
 
 ARTIFACT_ROOT = Path(".engineering-report")
-SOURCE_ROOT = Path(".")
 BATCH_SIZE = 200
 MAX_BATCH_BYTES = 500_000
-MAX_SOURCE_BYTES = 350_000
 
 
 def read_json(path, default):
@@ -422,32 +420,10 @@ def normalize_quality():
             }
         )
 
-    sources = []
-    source_root = SOURCE_ROOT.resolve()
-    for item in files:
-        relative = Path(item["path"])
-        if relative.is_absolute() or ".." in relative.parts:
-            continue
-        source_path = (source_root / relative).resolve()
-        if not source_path.is_relative_to(source_root) or not source_path.is_file():
-            continue
-        if source_path.stat().st_size > MAX_SOURCE_BYTES:
-            continue
-        content = source_path.read_text(errors="replace")
-        sources.append(
-            {
-                "path": item["path"],
-                "language": item["language"],
-                "content": content,
-                "content_sha256": f"sha256:{hashlib.sha256(content.encode()).hexdigest()}",
-            }
-        )
-
     return {
         "metadata": metadata,
         "files": files,
         "functions": functions,
-        "sources": sources,
         "findings": findings,
         "aggregates": {
             "files": len(files),
@@ -603,7 +579,6 @@ def main():
         post_batches(
             "quality_functions", "scan_id", scan_id, quality["functions"]
         )
-        post_batches("quality_sources", "scan_id", scan_id, quality["sources"])
         post_batches(
             "quality_findings", "scan_id", scan_id, quality["findings"]
         )
