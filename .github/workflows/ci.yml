@@ -50,10 +50,54 @@ jobs:
       config: ${{ steps.plan.outputs.config }}
       matrix: ${{ steps.plan.outputs.matrix }}
       products: ${{ steps.plan.outputs.products }}
+      has_jobs: ${{ steps.plan.outputs.has_jobs }}
+      deploy_needed: ${{ steps.plan.outputs.deploy_needed }}
+      deploy_steps: ${{ steps.plan.outputs.deploy_steps }}
+      diff_available: ${{ steps.diff.outputs.available }}
+      changed_files: ${{ steps.diff.outputs.files }}
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - name: Compute changed files
+        id: diff
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          base=""
+          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$PR_BASE_SHA" ]; then
+            base="$PR_BASE_SHA"
+          elif [ "$EVENT_NAME" = "push" ] && [ -n "$PUSH_BEFORE_SHA" ] && [ "$PUSH_BEFORE_SHA" != "0000000000000000000000000000000000000000" ]; then
+            base="$PUSH_BEFORE_SHA"
+          fi
+
+          if [ -z "$base" ]; then
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "files=" >> "$GITHUB_OUTPUT"
+            echo "── diff unavailable ($EVENT_NAME): fail-open (all checks enabled)"
+            exit 0
+          fi
+
+          if ! git fetch --no-tags --depth=1 origin "$base" 2>/dev/null; then
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "files=" >> "$GITHUB_OUTPUT"
+            echo "── base commit $base unreachable (force-push?): fail-open (all checks enabled)"
+            exit 0
+          fi
+
+          files=$(git diff --name-only "$base" HEAD || true)
+          echo "available=true" >> "$GITHUB_OUTPUT"
+          {
+            echo "files<<__AHARA_DIFF_EOF__"
+            printf '%s\n' "$files"
+            echo "__AHARA_DIFF_EOF__"
+          } >> "$GITHUB_OUTPUT"
+          echo "── changed files vs ${base:0:12}:"
+          printf '%s\n' "$files" | sed 's/^/  /'
       - uses: chris-arsenault/ahara/.github/actions/governance-check@main
       - uses: chris-arsenault/ahara/.github/actions/browser-config@main
         id: browser
@@ -61,6 +105,9 @@ jobs:
         id: plan
         env:
           BUILD_RELEASE: ${{ inputs.deploy && github.ref == 'refs/heads/main' }}
+          RELEASE_BRANCH: ${{ inputs.release_branch }}
+          DIFF_AVAILABLE: ${{ steps.diff.outputs.available }}
+          CHANGED_FILES: ${{ steps.diff.outputs.files }}
           BROWSER_CONFIG: ${{ steps.browser.outputs.config }}
           TERRAFORM_PATTERNS_REF: ${{ inputs.terraform_patterns_ref }}
           TERRAFORM_VARIABLES: ${{ inputs.terraform_variables }}
@@ -71,6 +118,7 @@ jobs:
 
   ci:
     needs: plan
+    if: ${{ needs.plan.outputs.has_jobs == 'true' }}
     name: ${{ matrix.task }}
     runs-on: ${{ matrix.engine && 'ubuntu-24.04' || 'ubuntu-latest' }}
     permissions:
@@ -132,6 +180,9 @@ jobs:
       - name: Test Nix
         if: matrix.task == 'nix'
         uses: chris-arsenault/ahara/.github/actions/ci-nix@main
+        env:
+          DIFF_AVAILABLE: ${{ needs.plan.outputs.diff_available }}
+          CHANGED_FILES: ${{ needs.plan.outputs.changed_files }}
       - name: Build Android
         if: matrix.task == 'android'
         uses: chris-arsenault/ahara/.github/actions/ci-android@main
@@ -156,6 +207,10 @@ jobs:
             docker compose "${env_args[@]}" -f "$file" config >/dev/null
           done
 
+      - name: Check architecture
+        if: matrix.task == 'architecture'
+        uses: chris-arsenault/tecton@main
+
       - name: Package deploy artifacts
         if: matrix.publish
         uses: chris-arsenault/ahara/.github/actions/ci-product@main
@@ -176,7 +231,9 @@ jobs:
   deploy:
     needs: [plan, ci]
     if: >-
-      ${{ !cancelled() && needs.plan.result == 'success' && needs.ci.result == 'success' &&
+      ${{ !cancelled() && needs.plan.result == 'success' &&
+          (needs.ci.result == 'success' || needs.ci.result == 'skipped') &&
+          needs.plan.outputs.deploy_needed == 'true' &&
           inputs.deploy && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     concurrency:
@@ -186,6 +243,7 @@ jobs:
     env:
       CONFIG: ${{ needs.plan.outputs.config }}
       PRODUCTS: ${{ needs.plan.outputs.products }}
+      DEPLOY_STEPS: ${{ needs.plan.outputs.deploy_steps }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -224,26 +282,26 @@ jobs:
           aws-region: us-east-1
 
       - name: Deploy F-Droid
-        if: env.DEPLOY_WRITES == 'true' && fromJSON(env.CONFIG).fdroid.app_id
+        if: env.DEPLOY_WRITES == 'true' && fromJSON(env.CONFIG).fdroid.app_id && fromJSON(env.DEPLOY_STEPS).fdroid
         uses: chris-arsenault/ahara/.github/actions/publish-fdroid@main
       - name: Migrate database
-        if: env.DEPLOY_WRITES == 'true' && fromJSON(env.CONFIG).migrations
+        if: env.DEPLOY_WRITES == 'true' && fromJSON(env.CONFIG).migrations && fromJSON(env.DEPLOY_STEPS).migrations
         uses: chris-arsenault/ahara/.github/actions/run-migrations@main
         with:
           project: ${{ fromJSON(env.CONFIG).project }}
           migrations-dir: ${{ fromJSON(env.CONFIG).migrations }}
       - name: Terraform apply
-        if: env.DEPLOY_WRITES == 'true' && contains(fromJSON(env.CONFIG).stack, 'terraform')
+        if: env.DEPLOY_WRITES == 'true' && contains(fromJSON(env.CONFIG).stack, 'terraform') && fromJSON(env.DEPLOY_STEPS).terraform
         uses: chris-arsenault/ahara/.github/actions/apply-terraform@main
         env:
           TERRAFORM_PATTERNS_REF: ${{ inputs.terraform_patterns_ref }}
           TERRAFORM_VARIABLES: ${{ inputs.terraform_variables }}
           STATE_BUCKET: ${{ secrets.STATE_BUCKET }}
       - name: Build and push Docker images
-        if: env.DEPLOY_WRITES == 'true' && ((fromJSON(env.CONFIG).nas_k3s && fromJSON(env.CONFIG).nas_k3s_images) || toJSON(fromJSON(env.CONFIG).images) != '[]')
+        if: env.DEPLOY_WRITES == 'true' && ((fromJSON(env.CONFIG).nas_k3s && fromJSON(env.CONFIG).nas_k3s_images) || toJSON(fromJSON(env.CONFIG).images) != '[]') && fromJSON(env.DEPLOY_STEPS).images
         uses: chris-arsenault/ahara/.github/actions/publish-images@main
       - name: Deploy K3s
-        if: env.DEPLOY_WRITES == 'true' && fromJSON(env.CONFIG).nas_k3s
+        if: env.DEPLOY_WRITES == 'true' && fromJSON(env.CONFIG).nas_k3s && fromJSON(env.DEPLOY_STEPS).k3s
         uses: chris-arsenault/ahara/.github/actions/deploy-k3s@main
         with:
           project: ${{ fromJSON(env.CONFIG).project }}
@@ -251,7 +309,7 @@ jobs:
           image-tag: ${{ github.sha }}
           state-bucket: ${{ secrets.STATE_BUCKET }}
       - name: Deploy dashboards
-        if: env.DEPLOY_WRITES == 'true' && fromJSON(env.CONFIG).dashboards.path
+        if: env.DEPLOY_WRITES == 'true' && fromJSON(env.CONFIG).dashboards.path && fromJSON(env.DEPLOY_STEPS).dashboards
         uses: chris-arsenault/ahara/.github/actions/deploy-grafana-dashboards@main
         continue-on-error: true
         with:
@@ -262,7 +320,7 @@ jobs:
           prune: ${{ fromJSON(env.CONFIG).dashboards.prune }}
 
       - name: Advance pull release
-        if: success() && env.DEPLOY_WRITES == 'true' && inputs.release_branch != '' && github.event_name != 'pull_request'
+        if: success() && env.DEPLOY_WRITES == 'true' && inputs.release_branch != '' && github.event_name != 'pull_request' && fromJSON(env.DEPLOY_STEPS).release_branch
         env:
           RELEASE_BRANCH: ${{ inputs.release_branch }}
         run: |

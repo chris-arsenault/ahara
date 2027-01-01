@@ -25,6 +25,7 @@ def load(path):
 
 
 plan = load(ROOT / "actions/ci-plan/plan.py")
+nix_select = load(ROOT / "actions/ci-nix/select_checks.py")
 rust = load(ROOT / "actions/ci-rust/rust.py")
 product = load(ROOT / "actions/ci-product/package.py")
 browser = load(ROOT / "actions/browser-config/config.py")
@@ -167,6 +168,128 @@ class Planning(Checkout):
             configure(["vendor"], truenas=True)
         with self.assertRaises(ValueError):
             configure(["vendor"], nas_k3s=True, nas_k3s_dir="../escape")
+
+    def test_tecton_manifest_adds_architecture_task_only_when_present(self):
+        without = configure(["rust"], rust_artifacts={})
+        self.assertNotIn(
+            "architecture", [j["task"] for j in without["matrix"]["include"]]
+        )
+        self.write("tecton.toml", '[project]\nname = "sample"\n')
+        with_tecton = configure(["rust"], rust_artifacts={})
+        tasks = [j["task"] for j in with_tecton["matrix"]["include"]]
+        self.assertEqual(tasks, ["rust-lint", "rust-coverage", "architecture"])
+        self.assertEqual(with_tecton["products"], [])
+        arch_step = step("ci", "Check architecture")
+        self.assertEqual(arch_step["if"], "matrix.task == 'architecture'")
+        self.assertEqual(arch_step["uses"], "chris-arsenault/tecton@main")
+
+    def test_diff_globbing_skips_docs_and_scopes_multi_stack_work(self):
+        # README / docs-only edits skip all CI jobs and all deploy steps
+        doc_only = configure(
+            ["rust", "typescript", "terraform"],
+            {
+                "DIFF_AVAILABLE": "true",
+                "CHANGED_FILES": "README.md\ndocs/architecture.md\nAGENTS.md\n",
+            },
+            rust_artifacts={"lambdas": ["api"]},
+        )
+        self.assertEqual(doc_only["matrix"]["include"], [])
+        self.assertFalse(doc_only["has_jobs"])
+        self.assertFalse(doc_only["deploy_needed"])
+        self.assertFalse(any(doc_only["deploy_steps"].values()))
+
+        # Frontend-only edit on a Rust+TS+TF PR skips Rust lint/coverage and Terraform
+        fe_pr = configure(
+            ["rust", "typescript", "terraform"],
+            {
+                "BUILD_RELEASE": "false",
+                "DIFF_AVAILABLE": "true",
+                "CHANGED_FILES": "frontend/src/App.tsx\n",
+            },
+            rust_dir="backend",
+            rust_artifacts={"lambdas": ["api"]},
+        )
+        self.assertEqual([j["task"] for j in fe_pr["matrix"]["include"]], ["frontend"])
+        self.assertFalse(fe_pr["deploy_needed"])
+
+        # Terraform-only edit on a nix+terraform appliance (ahara-vpn) skips nix & release_branch
+        vpn_tf = configure(
+            ["nix", "terraform"],
+            {
+                "BUILD_RELEASE": "true",
+                "RELEASE_BRANCH": "release",
+                "DIFF_AVAILABLE": "true",
+                "CHANGED_FILES": "infrastructure/terraform/main.tf\n",
+            },
+        )
+        self.assertEqual([j["task"] for j in vpn_tf["matrix"]["include"]], ["terraform"])
+        self.assertTrue(vpn_tf["deploy_steps"]["terraform"])
+        self.assertFalse(vpn_tf["deploy_steps"]["release_branch"])
+
+        # Nix-only edit on ahara-vpn skips terraform apply and advances release
+        vpn_nix = configure(
+            ["nix", "terraform"],
+            {
+                "BUILD_RELEASE": "true",
+                "RELEASE_BRANCH": "release",
+                "DIFF_AVAILABLE": "true",
+                "CHANGED_FILES": "hosts/gateway/site.nix\n",
+            },
+        )
+        self.assertEqual([j["task"] for j in vpn_nix["matrix"]["include"]], ["nix"])
+        self.assertFalse(vpn_nix["deploy_steps"]["terraform"])
+        self.assertTrue(vpn_nix["deploy_steps"]["release_branch"])
+
+        # Global invalidator (platform.yml) fails open and runs every stack
+        glob_inv = configure(
+            ["rust", "typescript", "terraform"],
+            {
+                "BUILD_RELEASE": "false",
+                "DIFF_AVAILABLE": "true",
+                "CHANGED_FILES": "platform.yml\n",
+            },
+            rust_dir="backend",
+        )
+        self.assertEqual(
+            [j["task"] for j in glob_inv["matrix"]["include"]],
+            ["rust-lint", "rust-coverage", "frontend", "terraform"],
+        )
+
+    def test_nix_select_checks_diff_globbing_and_drivers(self):
+        manifest = {
+            "fast": [".#checks.x86_64-linux.site-validation", ".#checks.x86_64-linux.unit-wiring"],
+            "vm": [
+                {
+                    "name": "nas-vm-core",
+                    "attr": ".#checks.x86_64-linux.nas-vm-core",
+                    "globs": ["hosts/nas/network.nix", "scripts/console-api/**"],
+                },
+                {
+                    "name": "nas-vm-k3s",
+                    "attr": ".#checks.x86_64-linux.nas-vm-k3s",
+                    "globs": ["hosts/nas/k3s.nix", "hosts/nas/postgres.nix"],
+                },
+            ],
+        }
+        # Console API edit selects ONLY nas-vm-core and builds its .driver in fast gate
+        res = nix_select.select(manifest, ["scripts/console-api/nas_console_api.py"], True)
+        self.assertEqual(res["vm"], [".#checks.x86_64-linux.nas-vm-core"])
+        self.assertIn(".#checks.x86_64-linux.nas-vm-core.driver", res["fast"])
+        self.assertNotIn(".#checks.x86_64-linux.nas-vm-k3s.driver", res["fast"])
+
+        # Unmatched non-VM edit (e.g. console UI or helper script) runs fast gate only
+        res_none = nix_select.select(manifest, ["console/src/App.tsx"], True)
+        self.assertEqual(res_none["vm"], [])
+        self.assertEqual(
+            res_none["fast"],
+            [".#checks.x86_64-linux.site-validation", ".#checks.x86_64-linux.unit-wiring"],
+        )
+
+        # flake.lock or diff_available=False selects ALL VMs
+        res_all = nix_select.select(manifest, ["flake.lock"], True)
+        self.assertEqual(len(res_all["vm"]), 2)
+        res_failopen = nix_select.select(manifest, [], False)
+        self.assertEqual(len(res_failopen["vm"]), 2)
 
     def test_malformed_inputs(self):
         for env in [
@@ -368,7 +491,7 @@ class Deployment(Checkout):
         self.assertEqual(
             publish["if"],
             "success() && env.DEPLOY_WRITES == 'true' && inputs.release_branch != '' "
-            "&& github.event_name != 'pull_request'",
+            "&& github.event_name != 'pull_request' && fromJSON(env.DEPLOY_STEPS).release_branch",
         )
         self.assertEqual(publish["env"]["RELEASE_BRANCH"], "${{ inputs.release_branch }}")
 
@@ -421,9 +544,10 @@ class Deployment(Checkout):
         self.assertEqual(set(JOBS["deploy"]["needs"]), {"plan", "ci"})
         expr = JOBS["deploy"]["if"].removeprefix("${{").removesuffix("}}").strip()
         statuses = ["success", "failure", "skipped", "cancelled"]
-        for detection, ci, cancelled, enabled, ref in itertools.product(
+        for detection, ci, deploy_needed, cancelled, enabled, ref in itertools.product(
             statuses,
             statuses,
+            ["true", "false"],
             [True, False],
             [True, False],
             ["refs/heads/main", "refs/pull/1/merge"],
@@ -432,17 +556,21 @@ class Deployment(Checkout):
             for key, value in {
                 "needs.plan.result": detection,
                 "needs.ci.result": ci,
+                "needs.plan.outputs.deploy_needed": deploy_needed,
                 "!cancelled()": not cancelled,
                 "inputs.deploy": enabled,
                 "github.ref": ref,
             }.items():
                 evaluated = evaluated.replace(key, repr(value))
             actual = eval(
-                "(" + evaluated.replace("&&", "and") + ")", {"__builtins__": {}}
+                "(" + evaluated.replace("&&", "and").replace("||", "or") + ")",
+                {"__builtins__": {}},
             )
             self.assertEqual(
                 actual,
-                detection == ci == "success"
+                detection == "success"
+                and ci in {"success", "skipped"}
+                and deploy_needed == "true"
                 and enabled
                 and not cancelled
                 and ref == "refs/heads/main",

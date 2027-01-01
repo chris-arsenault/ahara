@@ -1,36 +1,93 @@
 name: Check Nix
-description: Check Nix for a planned Ahara job.
+description: Check Nix for a planned Ahara job with fast short-circuiting, diff-globbed VM suites, and hardware KVM acceleration.
 runs:
   using: composite
   steps:
-    - name: Lint nix flake
-      shell: bash
-      run: docker build --target evaluate --output type=cacheonly -f ci/Dockerfile.check .
-
-    # The VM test is the runner's heaviest disk and memory consumer. Record
-    # both around the build, and on failure prune the build cache so the
-    # runner can still run the always() steps and upload this log.
-    - name: Test nix VM
+    - name: Enable KVM on runner when available
       shell: bash
       run: |
+        set -euo pipefail
+        if [ -e /dev/kvm ]; then
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+          sudo udevadm control --reload-rules || true
+          sudo udevadm trigger --name-match=kvm || true
+          sudo chmod 666 /dev/kvm || true
+          if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+            echo "── runner KVM: ENABLED (/dev/kvm rw)"
+          else
+            echo "── runner KVM: /dev/kvm present but not rw (falling back to TCG)"
+          fi
+        else
+          echo "── runner KVM: /dev/kvm absent (falling back to TCG)"
+        fi
+
+    - name: Run Nix fast gate and diff-selected VM checks
+      shell: bash
+      run: |
+        set -euo pipefail
+        eval "$(python3 "$GITHUB_ACTION_PATH/select_checks.py")"
+
+        if [ "$LEGACY" = "true" ]; then
+          docker build --target evaluate --output type=cacheonly -f ci/Dockerfile.check .
+          docker build --target test --output type=cacheonly -f ci/Dockerfile.check .
+          exit 0
+        fi
+
+        docker build --target source -t ahara-nix-ci -f ci/Dockerfile.check .
+
+        kvm_args=()
+        if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+          kvm_args=(--device /dev/kvm:/dev/kvm)
+        fi
+
         report_resources() {
           echo "── runner resources: $1"
           df -h / "${RUNNER_TEMP}"
           free -m
-          docker system df || echo "docker system df failed"
         }
-        report_resources "before VM test"
+        report_resources "before Nix checks"
         ( while sleep 60; do
             echo "── $(date -u +%T) avail on /: $(df -h --output=avail / | tail -1 | tr -d ' '), mem available: $(free -m | awk '/^Mem:/{print $7}') MiB"
           done ) &
         sampler=$!
+
         status=0
-        docker build --target test --output type=cacheonly -f ci/Dockerfile.check . || status=$?
-        kill "${sampler}"
-        report_resources "after VM test (exit ${status})"
+        docker run --rm "${kvm_args[@]}" \
+          -e FAST_ATTRS="$FAST_ATTRS" \
+          -e VM_ATTRS="$VM_ATTRS" \
+          ahara-nix-ci sh -ec '
+            set -eu
+            nix_opts="--extra-experimental-features nix-command --extra-experimental-features flakes"
+            if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+              echo "── container KVM: ENABLED (/dev/kvm rw)"
+              nix_opts="$nix_opts --option extra-system-features kvm --option extra-sandbox-paths /dev/kvm?"
+            else
+              echo "── container KVM: unavailable (falling back to TCG)"
+            fi
+
+            echo "── Phase 1: fast short-circuit gate"
+            # shellcheck disable=SC2086
+            nix $nix_opts flake check --no-build --print-build-logs
+            if [ -n "$FAST_ATTRS" ]; then
+              # shellcheck disable=SC2086
+              nix $nix_opts build --no-link --print-build-logs $FAST_ATTRS
+            fi
+
+            if [ -z "$VM_ATTRS" ]; then
+              echo "── Phase 2: no VM suites matched diff (fast gate passed)"
+              exit 0
+            fi
+
+            echo "── Phase 2: running diff-selected VM suites: $VM_ATTRS"
+            # shellcheck disable=SC2086
+            nix $nix_opts build --no-link --print-build-logs $VM_ATTRS
+          ' || status=$?
+
+        kill "${sampler}" 2>/dev/null || true
+        report_resources "after Nix checks (exit ${status})"
         if [ "${status}" -ne 0 ]; then
-          echo "Pruning the docker build cache so the runner can upload this log"
-          docker builder prune --all --force >/dev/null || echo "docker builder prune failed"
+          echo "Pruning docker images/cache so the runner can upload this log"
+          docker system prune --all --force >/dev/null || true
           report_resources "after prune"
         fi
         exit "${status}"

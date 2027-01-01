@@ -54,10 +54,11 @@ The shared workflow has five jobs.
 
 The planner selects Rust lint, instrumented library tests, Linux release,
 frontend, individual browser engines, Android, Python, Terraform format,
-Compose validation and Nix tasks as applicable. A missing browser suite
-creates no matrix entries. A failed detection or failed engine blocks
-deployment. Pull requests and `deploy: false` keep all applicable checks and
-omit deployment products. The frontend still builds its prerequisites.
+Compose validation, Nix and Tecton architecture (`tecton.toml`) tasks as
+applicable. A missing browser suite or absent `tecton.toml` creates no matrix
+entries. A failed detection or failed task blocks deployment. Pull requests and
+`deploy: false` keep all applicable checks and omit deployment products. The
+frontend still builds its prerequisites.
 
 Builds may finish out of order. Only deployment uses the repository deploy
 lock. A superseded build skips shared writes. A successful run alone does

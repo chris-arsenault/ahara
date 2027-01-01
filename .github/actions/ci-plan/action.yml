@@ -10,6 +10,15 @@ outputs:
   products:
     description: Required deploy archives
     value: ${{ steps.plan.outputs.products }}
+  has_jobs:
+    description: Whether at least one CI matrix job was planned
+    value: ${{ steps.plan.outputs.has_jobs }}
+  deploy_needed:
+    description: Whether any deployment step is needed for this commit
+    value: ${{ steps.plan.outputs.deploy_needed }}
+  deploy_steps:
+    description: Per-step deployment flags derived from changed files
+    value: ${{ steps.plan.outputs.deploy_steps }}
 runs:
   using: composite
   steps:
