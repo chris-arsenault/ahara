@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import sys
 
 
@@ -97,8 +98,8 @@ def main():
     for name, reason in res["reasons"].items():
         print(f"── nix VM suite '{name}': {reason}", file=sys.stderr)
     print("LEGACY=false")
-    print("FAST_ATTRS=" + " ".join(res["fast"]))
-    print("VM_ATTRS=" + " ".join(res["vm"]))
+    print("FAST_ATTRS=" + shlex.quote(" ".join(res["fast"])))
+    print("VM_ATTRS=" + shlex.quote(" ".join(res["vm"])))
     return 0
 
 

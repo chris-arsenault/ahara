@@ -291,6 +291,23 @@ class Planning(Checkout):
         res_failopen = nix_select.select(manifest, [], False)
         self.assertEqual(len(res_failopen["vm"]), 2)
 
+        # CLI output must be safely eval-able in bash with multiple attrs
+        self.write("ci/checks.json", json.dumps(manifest))
+        script = str(ROOT / "actions/ci-nix/select_checks.py")
+        out = subprocess.check_output(
+            [
+                "bash",
+                "-ec",
+                f'eval "$(python3 {script})"; printf "%s\\n%s\\n%s\\n" "$LEGACY" "$FAST_ATTRS" "$VM_ATTRS"',
+            ],
+            env={**os.environ, "DIFF_AVAILABLE": "true", "CHANGED_FILES": "flake.lock"},
+            text=True,
+        )
+        legacy, fast_attrs, vm_attrs = out.rstrip("\n").split("\n")
+        self.assertEqual(legacy, "false")
+        self.assertEqual(len(fast_attrs.split()), 4)
+        self.assertEqual(len(vm_attrs.split()), 2)
+
     def test_malformed_inputs(self):
         for env in [
             {"TERRAFORM_PATTERNS_REF": "main"},
