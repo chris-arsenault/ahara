@@ -63,6 +63,7 @@ jobs:
         id: diff
         shell: bash
         env:
+          GH_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PUSH_BEFORE_SHA: ${{ github.event.before }}
@@ -82,11 +83,15 @@ jobs:
             exit 0
           fi
 
-          if ! git fetch --no-tags --depth=1 origin "$base" 2>/dev/null; then
-            echo "available=false" >> "$GITHUB_OUTPUT"
-            echo "files=" >> "$GITHUB_OUTPUT"
-            echo "── base commit $base unreachable (force-push?): fail-open (all checks enabled)"
-            exit 0
+          if ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
+            auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+            if ! git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
+                 fetch --no-tags --depth=1 origin "$base" 2>/dev/null; then
+              echo "available=false" >> "$GITHUB_OUTPUT"
+              echo "files=" >> "$GITHUB_OUTPUT"
+              echo "── base commit $base unreachable (force-push?): fail-open (all checks enabled)"
+              exit 0
+            fi
           fi
 
           files=$(git diff --name-only "$base" HEAD || true)
